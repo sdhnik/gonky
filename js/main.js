@@ -55,15 +55,16 @@ sound.wake();                        // де браузер уже довіря�
 
 // Усе, що чути в заїзді, випливає зі зміни стану машини: однаково для гри наодинці й з друзями
 let ear = {};
+const buzz = p => { try { if (document.body.classList.contains('touch')) navigator.vibrate?.(p); } catch {} };
 function listen(driving) {
   const bars = Math.ceil(car.fuel / FUEL * 14), now = { car, lamp: phase === 'lights' ? +$('lights').dataset.n || 0 : phase === 'drive' ? 4 : 0, crash: car.crash > 0, passes: car.passes, cans: car.fuel, bars, done: !!car.done, empty: !!car.empty && !car.done };
   const was = ear; ear = now;
   sound.engine(driving && car.v > 0 && !car.crash && !car.done ? car.delay : null);
   if (was.car !== car) { if (now.lamp < 4) sound.lamp(now.lamp); return; }
   if (now.lamp !== was.lamp && was.lamp < 4) { if (now.lamp === 4) sound.cue('go'); else sound.lamp(now.lamp); }
-  if (now.crash && !was.crash) sound.cue('crash');
+  if (now.crash && !was.crash) { sound.cue('crash'); buzz([90, 40, 180]); }
   if (now.passes > was.passes) sound.cue('pass');
-  if (now.cans > was.cans) sound.cue('can');
+  if (now.cans > was.cans) { sound.cue('can'); buzz(40); }
   else if (bars < was.bars && bars <= 3 && !now.empty) sound.cue('low');
   if (now.done && !was.done) sound.cue('finish');
   if (now.empty && !was.empty) sound.cue('empty');
@@ -126,7 +127,7 @@ function gauges() {
 }
 
 /* ---------- екрани ---------- */
-function screen(name) { document.body.dataset.screen = name; if ((name === 'start') !== sound.want) sound.music(name === 'start'); layout(); }
+function screen(name) { document.body.dataset.screen = name; stayAwake(); if ((name === 'start') !== sound.want) sound.music(name === 'start'); layout(); }
 function layout() {
   const w = innerWidth, h = innerHeight, touch = matchMedia('(pointer: coarse)').matches;
   document.body.classList.toggle('wide', w >= 860 && w > h && h > 500);
@@ -344,6 +345,24 @@ function frame(now) {
     track.cans.filter((_, i) => !(car.cans >> i & 1)), notes.map(n => ({ ...n, d: d + n.off })));
   gauges();
 }
+
+/* Телефон: екран не гасне в кімнаті й у заїзді, інакше зв'язок із друзями обірветься */
+let awake = null;
+async function stayAwake() {
+  const need = document.body.dataset.screen !== 'start' && !document.hidden;
+  try {
+    if (need && !awake) { awake = navigator.wakeLock?.request('screen'); const lock = await awake; lock?.addEventListener('release', () => { awake = null; }); if (document.body.dataset.screen === 'start') lock?.release(); }
+    else if (!need && awake) (await awake)?.release();
+  } catch { awake = null; }
+}
+document.addEventListener('visibilitychange', stayAwake);
+
+/* Встановлення: іконка на головному екрані, гра на весь екран і без інтернету */
+if ('serviceWorker' in navigator && !self.claude && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+let offer = null;
+addEventListener('beforeinstallprompt', e => { if (!matchMedia('(pointer: coarse)').matches) return; e.preventDefault(); offer = e; $('install').hidden = false; });
+addEventListener('appinstalled', () => { $('install').hidden = true; });
+$('install').onclick = async () => { const o = offer; offer = null; $('install').hidden = true; await o?.prompt(); };
 
 /* Стан переживає оновлення сторінки: заїзд продовжиться з паузи */
 const hot = self.claude?.hot;

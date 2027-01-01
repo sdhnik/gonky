@@ -198,3 +198,5 @@ body.short #pads{grid-template-columns:96px 96px 1fr 128px;padding-inline:max(16
 body.short .pad{height:96px;pointer-events:auto}body.short .stack{grid-column:4}body.short .pad.brake{height:44px}body.short .pad.gas{height:88px}body.short .pad:not(.brake):not(.gas){height:96px;align-self:end}
 body.short #lights{top:16%}body.short #lights i{width:32px;height:32px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+#install{min-height:44px;padding:0 20px}@media(max-height:720px){#install{display:none}}

@@ -1,0 +1,33 @@
+{
+ "name": "Гонки",
+ "short_name": "Гонки",
+ "description": "До шести гравців на одній трасі",
+ "lang": "uk",
+ "id": "./",
+ "start_url": "./",
+ "scope": "./",
+ "display": "fullscreen",
+ "background_color": "#48484d",
+ "theme_color": "#25252d",
+ "categories": [
+  "games"
+ ],
+ "icons": [
+  {
+   "src": "img/icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "img/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "img/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
