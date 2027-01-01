@@ -23,8 +23,6 @@ button{font:inherit;color:inherit;cursor:pointer}
 
 /* світлофор */
 #lights{position:absolute;left:50%;top:26%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:12px}
-#lights .help{background:var(--ground);padding:2px 12px;white-space:nowrap}
-#lights[data-n=go] .help{visibility:hidden}
 #lights>div{display:flex;gap:12px;padding:16px;background:var(--case);border:8px solid var(--case-hi);border-right-color:var(--case-lo);border-bottom-color:var(--case-lo)}
 #lights i{width:44px;height:44px;background:var(--hole)}
 #lights[data-n="1"] i:nth-child(-n+1),#lights[data-n="2"] i:nth-child(-n+2),#lights[data-n="3"] i{background:#ff5238}
@@ -99,8 +97,6 @@ body[data-screen=race] #sound{display:flex}
 .deck .btn{width:100%;min-height:72px}#go{font-size:32px;letter-spacing:.08em}
 #enter>div{display:grid;grid-template-columns:minmax(0,1fr) 124px}#code{font-size:32px;letter-spacing:.12em;text-transform:uppercase;height:72px}
 .help{color:var(--soft)}
-kbd{display:inline-block;font:400 16px/1 var(--px);padding:5px 8px;background:var(--case-hi);border:3px solid #6b6b7a;border-right-color:var(--case-lo);border-bottom-color:var(--case-lo);color:#fff}
-.help.touch{display:none}
 
 /* кімната */
 #room{position:fixed;inset:0;display:none;grid-template-columns:minmax(0,1fr) clamp(320px,32.5vw,416px)}
@@ -155,7 +151,7 @@ body.wide[data-screen=race]{--panel:clamp(300px,32.5vw,416px)}
 body.wide[data-screen=race] #panel{display:flex}
 body:not(.wide)[data-screen=race] #hud{display:flex}
 body.touch[data-screen=race] #pads{display:grid}
-body.touch .help.keys{display:none}body.touch .help.touch{display:block}
+
 body.touch.wide[data-screen=race] #pads{right:var(--panel);grid-template-columns:120px 120px 1fr 200px}
 body.touch.wide .stack{grid-column:4}
 @media(max-width:859px),(max-aspect-ratio:1/1){
