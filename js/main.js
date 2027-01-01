@@ -13,7 +13,7 @@ const save = (k, v) => { try { localStorage.setItem('gonky.' + k, v); } catch {}
 const load = k => { try { return localStorage.getItem('gonky.' + k); } catch { return null; } };
 
 const view = new View($('game')), input = new Input($('pads')), sheet = $('sheet');
-const sound = new Sound(load('sound') !== 'off');
+const sound = new Sound({ off: 0, half: 0.5 }[load('sound')] ?? 1);
 let color = COLORS[load('car')] ? load('car') : 'red';
 let level = TRACKS[load('track')] ? load('track') : 'classic';
 const record = id => Number(load('best2.' + id)) || 0;
@@ -42,11 +42,12 @@ let multi = null;                   // спільний заїзд (Race) або
 /* ---------- звук ---------- */
 function speaker() {
   for (const b of all('[data-sound]')) {
-    b.setAttribute('aria-label', sound.live ? 'Вимкнути звук' : 'Увімкнути звук'); b.title = 'Звук (M)';
-    b.innerHTML = `<svg width="26" height="18" viewBox="0 0 13 9" shape-rendering="crispEdges" aria-hidden="true"><path fill="#fff" d="M0 3h2v3H0zM2 2h2v5H2zM4 1h1v7H4zM5 0h1v9H5z"/><path fill="${sound.live ? '#fff' : '#ff5238'}" d="${sound.live ? 'M8 3h1v3H8zM10 1h1v1h-1zM11 2h1v5h-1zM10 7h1v1h-1z' : 'M8 2h1v1H8zM9 3h1v1H9zM10 4h1v1h-1zM11 5h1v1h-1zM12 6h1v1h-1zM12 2h1v1h-1zM11 3h1v1h-1zM9 5h1v1H9zM8 6h1v1H8z'}"/></svg>`;
+    const k = sound.live ? sound.level : 0;
+    b.setAttribute('aria-label', `Звук: ${k * 100}%`); b.title = `Звук: ${k * 100}% (M)`;
+    b.innerHTML = `<svg width="26" height="18" viewBox="0 0 13 9" shape-rendering="crispEdges" aria-hidden="true"><path fill="#fff" d="M0 3h2v3H0zM2 2h2v5H2zM4 1h1v7H4zM5 0h1v9H5z${k ? 'M8 3h1v3H8z' : ''}${k === 1 ? 'M10 1h1v1h-1zM11 2h1v5h-1zM10 7h1v1h-1z' : ''}"/>${k ? '' : '<path fill="#ff5238" d="M8 2h1v1H8zM9 3h1v1H9zM10 4h1v1h-1zM11 5h1v1h-1zM12 6h1v1h-1zM12 2h1v1h-1zM11 3h1v1h-1zM9 5h1v1H9zM8 6h1v1H8z"/>'}</svg>`;
   }
 }
-function mute() { save('sound', sound.toggle() ? 'on' : 'off'); speaker(); }
+function mute() { save('sound', { 0: 'off', 0.5: 'half', 1: 'on' }[sound.toggle()]); speaker(); }
 for (const b of all('[data-sound]')) b.onclick = e => { mute(); if (e.detail) b.blur(); };      // щоб пробіл далі був газом
 for (const t of ['pointerdown', 'pointerup', 'click', 'keydown']) addEventListener(t, e => { if (e.code !== 'KeyM' && !e.target.closest?.('[data-sound]')) sound.wake(); }, true);
 addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat && e.target.tagName !== 'INPUT') mute(); });

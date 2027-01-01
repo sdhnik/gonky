@@ -11,18 +11,19 @@ const TUNE = BARS.flatMap(([root, steps]) => steps.flatMap(s => [48 + root + s, 
 const BEAT = 0.133;
 
 export class Sound {
-  constructor(on, make = () => new (self.AudioContext || self.webkitAudioContext)()) { this.on = on; this.make = make; this.want = false; this.changed = () => {}; }
+  // level: 1 повна гучність, 0.5 половина, 0 вимкнено
+  constructor(level, make = () => new (self.AudioContext || self.webkitAudioContext)()) { this.level = level; this.make = make; this.want = false; this.changed = () => {}; }
   // Браузер дозволяє звук лише після натискання, тому викликаємо це на кожному
   wake() {
     if (!this.on) return;
     try {
       if (!this.ctx) this.build(this.make());
       if (this.ctx.state !== 'running' && !self.document?.hidden) this.ctx.resume?.()?.catch?.(() => {});
-    } catch { this.on = false; }
+    } catch { this.level = 0; }
   }
   build(c) {
     this.ctx = c; c.onstatechange = () => { if (this.live && this.want && !this.timer) this.music(true); this.changed(); };
-    this.out = c.createGain(); this.out.gain.value = 0.8;
+    this.out = c.createGain(); this.out.gain.value = this.loud;
     const soft = c.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 4200;      // маленький динамік верхів не дає
     this.out.connect(soft); soft.connect(c.destination);
     this.motor = c.createOscillator(); this.motor.type = 'square'; this.motor.frequency.value = 49;
@@ -35,9 +36,12 @@ export class Sound {
   }
   // Поки браузер не дозволив звук, перше натискання на кнопку вмикає його, а не вимикає
   toggle() {
-    if (this.live) { this.on = false; this.ctx.suspend?.(); } else { this.on = true; this.wake(); }
-    return this.on;
+    if (this.live) this.level = this.level === 1 ? 0.5 : 0; else if (!this.on) this.level = 1;
+    if (this.on) { this.wake(); this.out?.gain.setTargetAtTime(this.loud, this.ctx.currentTime, 0.02); } else this.ctx.suspend?.();
+    return this.level;
   }
+  get on() { return this.level > 0; }
+  get loud() { return this.level === 1 ? 0.8 : 0.27; }              // вухо чує «удвічі тихіше» приблизно за третини сили
   hide(yes) { if (!this.ctx) return; if (yes) this.ctx.suspend?.(); else if (this.on) this.ctx.resume?.()?.catch?.(() => {}); }
 
   get live() { return this.on && this.ctx?.state === 'running'; }
