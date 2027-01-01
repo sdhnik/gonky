@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Гонки</title>
+<meta name="claude:search" content="Аркадна гра «Гонки» з видом згори: піксельний болід їде трасою, намальованою текстовими символами. Гравець сам або з друзями в кімнаті за кодом обирає машину, обганяє суперників, береже бензин, збирає каністри, тримає пробіл як газ і кермує стрілками, на телефоні є екранні кнопки. Темна піксельна панель показує рахунок, бензин, мінітрасу й швидкість. Є п'ять трас, серед них класична. Перегони за мотивами старої гри для комп'ютера «Корвет», rally, racing game.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#25252d">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/game.css">
+</head>
+<body data-screen="start">
+
+<div id="stage"><canvas id="game" aria-label="Траса"></canvas>
+  <div id="lights" hidden aria-live="polite"><div><i></i><i></i><i></i></div><p class="help keys"><kbd>пробіл</kbd> тримай — газ<br><kbd>←</kbd> <kbd>→</kbd> кермо <kbd>↓</kbd> гальмо</p><p class="help touch">Тримай «ГАЗ»</p></div>
+</div>
+
+<aside id="panel" aria-label="Приладова панель">
+  <div class="screen score"><p><span>рекорд</span><span data-best>0</span></p><b data-score>00000</b></div>
+  <div class="screen score many"><p><span>місце</span><span>рахунок <span data-score>00000</span></span></p><b><span data-place>1</span><small>із <span data-of>2</span></small></b></div>
+  <div class="mid">
+    <div class="fuel"><svg class="can" width="36" height="44" viewBox="0 0 9 11" shape-rendering="crispEdges" aria-hidden="true"></svg><div class="screen bars" data-fuel></div></div>
+    <div class="screen map"><em class="fin">фініш</em><em class="sta">старт</em><div class="lane" data-map></div><span class="me">ти</span></div>
+  </div>
+  <div class="screen speed"><div class="revs" data-revs></div><p><b data-speed>0</b><span>км/год</span></p></div>
+</aside>
+
+<header id="hud" aria-label="Табло">
+  <p><b class="one" data-score>00000</b><b class="many"><span data-place>1</span><small>із <span data-of>2</span></small></b><span><span data-speed>0</span> км/год</span></p>
+  <div class="row"><svg class="can" width="18" height="22" viewBox="0 0 9 11" shape-rendering="crispEdges" aria-hidden="true"></svg><div class="screen bars" data-fuel></div></div>
+  <div class="lane flat" data-map></div>
+</header>
+
+<button id="pause" aria-label="Пауза"><svg width="20" height="20" viewBox="0 0 5 5" shape-rendering="crispEdges" aria-hidden="true"><path fill="#fff" d="M0 0h2v5H0zM3 0h2v5H3z"/></svg></button>
+
+<div id="pads" aria-hidden="true">
+  <div class="btn pad" data-key="2"><svg width="48" height="48" viewBox="0 0 12 12" shape-rendering="crispEdges"><path fill="#fff" d="M5 1h2v2H5zM3 3h2v2H3zM1 5h10v2H1zM3 7h2v2H3zM5 9h2v2H5z"/></svg></div>
+  <div class="btn pad" data-key="4"><svg width="48" height="48" viewBox="0 0 12 12" shape-rendering="crispEdges"><path fill="#fff" d="M5 1h2v2H5zM7 3h2v2H7zM1 5h10v2H1zM7 7h2v2H7zM5 9h2v2H5z"/></svg></div>
+  <div class="stack"><div class="btn pad brake" data-key="8">ГАЛЬМО</div><div class="btn red pad gas" data-key="1">ГАЗ</div></div>
+</div>
+
+<main id="start">
+  <h1 aria-label="Гонки" id="logo"></h1>
+  <div class="garage">
+    <p id="garage-label">обери машину</p>
+    <div id="cars" role="group" aria-labelledby="garage-label"></div>
+    <div class="who"><input id="name" class="field" aria-label="Твоє ім'я" placeholder="твоє ім'я" maxlength="10" autocomplete="nickname" spellcheck="false">
+      <div id="tracks" class="tracks" role="group" aria-label="Траса"><button class="btn" data-turn="-1" aria-label="Попередня траса"><svg width="24" height="24" viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true"><path fill="#fff" d="M7 1h2v2H7zM5 3h2v2H5zM3 5h2v2H3zM5 7h2v2H5zM7 9h2v2H7z"/></svg></button><div class="screen" aria-live="polite"><p><b></b><span></span></p><canvas width="288" height="40" aria-hidden="true"></canvas></div><button class="btn" data-turn="1" aria-label="Наступна траса"><svg width="24" height="24" viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true"><path fill="#fff" d="M3 1h2v2H3zM5 3h2v2H5zM7 5h2v2H7zM5 7h2v2H5zM3 9h2v2H3z"/></svg></button></div></div>
+  </div>
+  <div class="deck">
+    <div><button id="go" class="btn red">Їхати</button><p class="help">Сам, на рекорд.</p></div>
+    <div><button id="create" class="btn">Створити кімнату</button><p class="help">До шести гравців на одній трасі.</p></div>
+    <form id="enter"><div><input id="code" class="field" aria-label="Код кімнати" placeholder="код" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn">Увійти</button></div><p class="help" id="code-help" aria-live="polite">Код дає той, хто створив кімнату.</p></form>
+  </div>
+</main>
+
+<main id="room">
+  <div id="seats"></div>
+  <p id="room-note" class="screen" role="status" hidden></p>
+  <div class="case">
+    <h2>Кімната</h2>
+    <div class="screen code"><p>код для друзів</p><b id="room-code">0000</b><button id="copy" class="btn">Скопіювати посилання</button></div>
+    <div class="rules">
+      <div class="host tracks" id="room-tracks" role="group" aria-label="Траса"><button class="btn" data-turn="-1" aria-label="Попередня траса"><svg width="24" height="24" viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true"><path fill="#fff" d="M7 1h2v2H7zM5 3h2v2H5zM3 5h2v2H3zM5 7h2v2H5zM7 9h2v2H7z"/></svg></button><div class="screen" aria-live="polite"><p><b></b><span></span></p><canvas width="288" height="40" aria-hidden="true"></canvas></div><button class="btn" data-turn="1" aria-label="Наступна траса"><svg width="24" height="24" viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true"><path fill="#fff" d="M3 1h2v2H3zM5 3h2v2H5zM7 5h2v2H7zM5 7h2v2H5zM3 9h2v2H3z"/></svg></button></div>
+      <p class="guest"><span>траса</span><span id="room-track"></span></p>
+      <p><span>зіткнення між гравцями</span><span class="host yes" role="group" aria-label="Зіткнення між гравцями"><button id="hits-on" class="btn">так</button><button id="hits-off" class="btn">ні</button></span><span class="guest" id="room-hits"></span></p>
+      <p class="hint host">Врізався в друга — розбилися обоє. Вимкни, якщо в когось слабкий інтернет.</p>
+    </div>
+    <div class="acts"><p id="room-wait" aria-live="polite"></p><button id="room-go" class="btn red"></button><button id="room-out" class="btn">Вийти</button></div>
+  </div>
+</main>
+
+<dialog id="sheet" aria-labelledby="sheet-title">
+  <h2 id="sheet-title" tabindex="-1" autofocus></h2>
+  <div class="screen big"><p><span id="sheet-label"></span><span id="sheet-best"></span></p><b id="sheet-score"></b></div>
+  <div class="screen" id="table" role="table" aria-label="Результати"></div>
+  <dl id="sheet-rows"></dl>
+  <div class="two"><button id="sheet-go" class="btn red"></button><button id="sheet-back" class="btn">В гараж</button></div>
+</dialog>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
