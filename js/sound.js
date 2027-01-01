@@ -11,7 +11,7 @@ const TUNE = BARS.flatMap(([root, steps]) => steps.flatMap(s => [48 + root + s, 
 const BEAT = 0.133;
 
 export class Sound {
-  constructor(on, make = () => new (self.AudioContext || self.webkitAudioContext)()) { this.on = on; this.make = make; this.want = false; this.revs = 0; }
+  constructor(on, make = () => new (self.AudioContext || self.webkitAudioContext)()) { this.on = on; this.make = make; this.want = false; this.changed = () => {}; }
   // Браузер дозволяє звук лише після натискання, тому викликаємо це на кожному
   wake() {
     if (!this.on) return;
@@ -21,7 +21,7 @@ export class Sound {
     } catch { this.on = false; }
   }
   build(c) {
-    this.ctx = c;
+    this.ctx = c; c.onstatechange = () => { if (this.live && this.want && !this.timer) this.music(true); this.changed(); };
     this.out = c.createGain(); this.out.gain.value = 0.8;
     const soft = c.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 4200;      // маленький динамік верхів не дає
     this.out.connect(soft); soft.connect(c.destination);
@@ -33,7 +33,11 @@ export class Sound {
     for (let i = 0, v = 1; i < d.length; i++) { if (i % 6 === 0) { r = Math.imul(r, 48271) >>> 1 || 1; v = r & 64 ? 1 : -1; } d[i] = v; }
     if (this.want) this.music(true);
   }
-  toggle() { this.on = !this.on; if (this.on) { this.wake(); this.beep(note(76), 0, 0.08, 0.16); } else this.ctx?.suspend?.(); return this.on; }
+  // Поки браузер не дозволив звук, перше натискання на кнопку вмикає його, а не вимикає
+  toggle() {
+    if (this.live) { this.on = false; this.ctx.suspend?.(); } else { this.on = true; this.wake(); }
+    return this.on;
+  }
   hide(yes) { if (!this.ctx) return; if (yes) this.ctx.suspend?.(); else if (this.on) this.ctx.resume?.()?.catch?.(() => {}); }
 
   get live() { return this.on && this.ctx?.state === 'running'; }

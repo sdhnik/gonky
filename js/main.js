@@ -42,15 +42,16 @@ let multi = null;                   // спільний заїзд (Race) або
 /* ---------- звук ---------- */
 function speaker() {
   for (const b of all('[data-sound]')) {
-    b.setAttribute('aria-label', sound.on ? 'Вимкнути звук' : 'Увімкнути звук'); b.title = 'Звук (M)';
-    b.innerHTML = `<svg width="26" height="18" viewBox="0 0 13 9" shape-rendering="crispEdges" aria-hidden="true"><path fill="#fff" d="M0 3h2v3H0zM2 2h2v5H2zM4 1h1v7H4zM5 0h1v9H5z"/><path fill="${sound.on ? '#fff' : '#ff5238'}" d="${sound.on ? 'M8 3h1v3H8zM10 1h1v1h-1zM11 2h1v5h-1zM10 7h1v1h-1z' : 'M8 2h1v1H8zM9 3h1v1H9zM10 4h1v1h-1zM11 5h1v1h-1zM12 6h1v1h-1zM12 2h1v1h-1zM11 3h1v1h-1zM9 5h1v1H9zM8 6h1v1H8z'}"/></svg>`;
+    b.setAttribute('aria-label', sound.live ? 'Вимкнути звук' : 'Увімкнути звук'); b.title = 'Звук (M)';
+    b.innerHTML = `<svg width="26" height="18" viewBox="0 0 13 9" shape-rendering="crispEdges" aria-hidden="true"><path fill="#fff" d="M0 3h2v3H0zM2 2h2v5H2zM4 1h1v7H4zM5 0h1v9H5z"/><path fill="${sound.live ? '#fff' : '#ff5238'}" d="${sound.live ? 'M8 3h1v3H8zM10 1h1v1h-1zM11 2h1v5h-1zM10 7h1v1h-1z' : 'M8 2h1v1H8zM9 3h1v1H9zM10 4h1v1h-1zM11 5h1v1h-1zM12 6h1v1h-1zM12 2h1v1h-1zM11 3h1v1h-1zM9 5h1v1H9zM8 6h1v1H8z'}"/></svg>`;
   }
 }
 function mute() { save('sound', sound.toggle() ? 'on' : 'off'); speaker(); }
 for (const b of all('[data-sound]')) b.onclick = e => { mute(); if (e.detail) b.blur(); };      // щоб пробіл далі був газом
-for (const t of ['pointerdown', 'pointerup', 'keydown']) addEventListener(t, e => { if (!e.target.closest?.('[data-sound]')) sound.wake(); }, true);
+for (const t of ['pointerdown', 'pointerup', 'click', 'keydown']) addEventListener(t, e => { if (e.code !== 'KeyM' && !e.target.closest?.('[data-sound]')) sound.wake(); }, true);
 addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat && e.target.tagName !== 'INPUT') mute(); });
-speaker();
+sound.changed = speaker; speaker();
+sound.wake();                        // де браузер уже довіряє сайту, музика почнеться сама
 
 // Усе, що чути в заїзді, випливає зі зміни стану машини: однаково для гри наодинці й з друзями
 let ear = {};
