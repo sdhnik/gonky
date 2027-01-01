@@ -97,11 +97,14 @@ for (const [hits, size, bold, track] of [[true, 4, false, 'classic'], [true, 6, 
 }
 // Хто стоїть або повзе, того боти об'їжджають
 for (const track of ['classic', 'forest', 'river', 'serpent', 'random']) for (const [name, speed] of [['стоїть', 0], ['повільно', 30], ['майже як бот', 65]]) {
-  const w = world({ seed: 5 }), a = w.add('А', true, { track }), b = w.add('Б', false); w.run(4000); a.room.go(9); let bad = 0, near = 0, jump = 0, deep = 0; const old = new Map();
+  const w = world({ seed: 5 }), a = w.add('А', true, { track }), b = w.add('Б', false); w.run(4000); a.room.go(9); let bad = 0, near = 0, jump = 0, deep = 0, pop = 0, since = 0; const seen = new Set(), on = new Map(); const old = new Map();
   b.keys = () => 0;
   a.keys = p => { const c = p.race.car, r = p.race.track.road(c.d + 4); return (c.d < 420 || c.v < speed ? GAS : 0) | (r.c > c.x + 0.4 ? RIGHT : r.c < c.x - 0.4 ? LEFT : 0); };
-  w.run(36000, () => { const c = a.race?.car; if (!c || c.d < 420 || c.empty || c.crash || (speed ? c.v > speed + 4 : c.v > 0)) return;
+  w.run(36000, () => { const c = a.race?.car; if (!c || c.d < 420 || c.empty) return; if (c.crash) { since = 0; return; }
+    since = !speed && c.v > 0 ? 0 : since + 1;
+    for (const q of traffic(a.race.track, c.tick, c.d - 24, c.d + 34, c.lanes, c.hidden)) { const y = q.d - c.d, o = on.get(q.n); if (since > 120 && y > -20 && y < 30 && !(c.tick - o <= 3)) pop++; on.set(q.n, c.tick); if (since > 120) seen.add(q.n); }
+    if ((speed ? c.v > speed + 4 : c.v > 0)) return;
     for (const q of traffic(a.race.track, c.tick, c.d - 10, c.d + 10, c.lanes)) { if (Math.abs(q.d - c.d) < CAR_H * 0.94) { near++; if (Math.abs(q.x - c.x) < CAR_W * 0.92) { bad++; deep = Math.max(deep, CAR_W * 0.92 - Math.abs(q.x - c.x)); } } const o = old.get(q.n); if (o?.t === c.tick - 1) jump = Math.max(jump, Math.abs(q.x - o.x)); old.set(q.n, { x: q.x, t: c.tick }); } });
-  console.log(`боти об'їжджають, ${track}, ${name}: поруч ${near} тіків, накладань ${bad} (глибина ${deep.toFixed(2)}), найбільший крок убік ${jump.toFixed(2)}`); assert(near > 20 && deep < CAR_W * 0.25, 'бот проїхав крізь машину');
+  console.log(`боти об'їжджають, ${track}, ${name}: поруч ${near} тіків, накладань ${bad} (глибина ${deep.toFixed(2)}), найбільший крок убік ${jump.toFixed(2)}`); console.log(`   видно ботів: ${(seen.size / (since - 120) * 60).toFixed(2)} на секунду, раптових появ ${pop}`); assert(speed || !seen.size); assert(!pop); assert(near > 20 && deep < CAR_W * 0.25, 'бот проїхав крізь машину');
 }
 console.log('усе гаразд');
