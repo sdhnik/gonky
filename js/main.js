@@ -257,7 +257,7 @@ function shared(dt) {
   // Захист після аварії: машина блимає
   const blink = car.safe > 0 && car.tick * TICK > 3.1 && (calm.matches || Math.floor(car.safe * 8) % 2 === 1);
   view.draw({ d: d - lift, x }, [
-    ...traffic(track, Math.max(0, now - 1), d - 25, d + 45).map(b => ({ ...b, ghost: car.soft === b.n })), ...multi.others(),
+    ...traffic(track, Math.max(0, now - 1), d - 25, d + 45, car.lanes).map(b => ({ ...b, ghost: car.soft === b.n })), ...multi.others(),
     { d, x, color: multi.seat.color, vx: car.vx, ghost: blink, crash: car.crash > 0 ? 1 - car.crash / CRASH_TIME : 0 }
   ], dt, track.cans.filter((_, i) => !((car.cans | car.took) >> i & 1)), notes.map(n => ({ ...n, x: n.x ?? track.road(d + n.off).c, d: d + n.off })));
   gauges();

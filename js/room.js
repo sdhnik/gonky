@@ -2,7 +2,7 @@
 // link = { id, send(msg, to?), fast(buf, to), close() } і події link.on = { join, leave, msg, fast }.
 import { TICK, LENGTH, CAR_W, CAR_H, CRASH_TIME, SEATS, COLORS } from './config.js';
 import { makeTrack } from './track.js';
-import { newRacer, step, over, crash, can, traffic } from './sim.js';
+import { newRacer, step, over, crash, can, dodge, traffic } from './sim.js';
 
 const PROTO = 1, LEAD = 3600;               // від команди «старт» до зеленого, мс
 const NEAR = 4, FAR = 15, KEEP = 180;        // пакет раз на стільки тіків; скільки власних тіків пам'ятаємо
@@ -29,6 +29,8 @@ export class Race {
     while (c.tick < goal) {
       this.prev = { ...c };
       step(c, goal - c.tick > 20 ? 0 : keys, this.track);
+      const cars = [c]; for (const r of this.rivals.values()) if (!r.end && !r.gone) cars.push({ ...this.where(r, true), v: r.a.flags & CRASH ? 0 : r.a.v });
+      dodge(this.track, c.tick, cars, c.lanes);
       if (this.prev.crash > 0 !== c.crash > 0) this.prev = { ...c };
       if (c.passes > this.prev.passes) this.events.push({ k: 'pass' });
       this.trail[c.tick % KEEP] = { tick: c.tick, d: c.d, x: c.x, off: c.crash > 0 || c.safe > 0 || !!c.done || !!c.empty };
@@ -155,7 +157,7 @@ export class Race {
   }
   get place() { return this.table().findIndex(r => r.me) + 1; }
   get settled() { return !!this.end && [...this.rivals.values()].every(r => r.end); }
-  bots(t, d) { return traffic(this.track, t, d - 25, d + 45); }
+  bots(t, d) { return traffic(this.track, t, d - 25, d + 45, this.car.lanes); }
 }
 
 /* ---------- кімната ---------- */

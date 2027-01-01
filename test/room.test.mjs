@@ -3,7 +3,7 @@ import assert from 'node:assert';
 import { Room } from '../js/room.js';
 import { makeTrack } from '../js/track.js';
 import { GAS, LEFT, RIGHT, BRAKE, over, traffic } from '../js/sim.js';
-import { LENGTH, TICK, FUEL } from '../js/config.js';
+import { LENGTH, TICK, FUEL, CAR_W, CAR_H } from '../js/config.js';
 import { safe, think, TOP } from './driver.mjs';
 import { random } from '../js/track.js';
 
@@ -94,5 +94,14 @@ for (const [hits, size, bold, track] of [[true, 4, false, 'classic'], [true, 6, 
 { // Хто стоїть або зник, той не тримає інших
   const w = world(), [a, b, c] = ['А', 'Б', 'В'].map((x, i) => w.add(x, !i)); w.run(4000); a.room.go(3); b.keys = () => 0; w.run(20000); w.kill(a); w.run(25000);
   assert(b.race.end.quit && c.race.rivals.get('p1').end && c.race.rivals.get('p0').end.lost && c.race.judge !== 'p0'); w.run(400000, () => !c.race.settled); w.run(500); assert(c.race.settled && b.race.settled); console.log('стоянка і зникнення: гаразд, місце того, хто доїхав:', c.race.place);
+}
+// Хто стоїть або повзе, того боти об'їжджають
+for (const track of ['classic', 'forest', 'river', 'serpent', 'random']) for (const [name, speed] of [['стоїть', 0], ['повільно', 30], ['майже як бот', 65]]) {
+  const w = world({ seed: 5 }), a = w.add('А', true, { track }), b = w.add('Б', false); w.run(4000); a.room.go(9); let bad = 0, near = 0, jump = 0, deep = 0; const old = new Map();
+  b.keys = () => 0;
+  a.keys = p => { const c = p.race.car, r = p.race.track.road(c.d + 4); return (c.d < 420 || c.v < speed ? GAS : 0) | (r.c > c.x + 0.4 ? RIGHT : r.c < c.x - 0.4 ? LEFT : 0); };
+  w.run(36000, () => { const c = a.race?.car; if (!c || c.d < 420 || c.empty || c.crash || (speed ? c.v > speed + 4 : c.v > 0)) return;
+    for (const q of traffic(a.race.track, c.tick, c.d - 10, c.d + 10, c.lanes)) { if (Math.abs(q.d - c.d) < CAR_H * 0.94) { near++; if (Math.abs(q.x - c.x) < CAR_W * 0.92) { bad++; deep = Math.max(deep, CAR_W * 0.92 - Math.abs(q.x - c.x)); } } const o = old.get(q.n); if (o?.t === c.tick - 1) jump = Math.max(jump, Math.abs(q.x - o.x)); old.set(q.n, { x: q.x, t: c.tick }); } });
+  console.log(`боти об'їжджають, ${track}, ${name}: поруч ${near} тіків, накладань ${bad} (глибина ${deep.toFixed(2)}), найбільший крок убік ${jump.toFixed(2)}`); assert(near > 20 && deep < CAR_W * 0.25, 'бот проїхав крізь машину');
 }
 console.log('усе гаразд');

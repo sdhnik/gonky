@@ -24,7 +24,7 @@ export function newCar(track) {
 /* Машина для спільного заїзду: тік рахує час заїзду, ботів задає траса, тому в усіх вони однакові */
 export function newRacer(track, slot) {
   const s = newCar(track);
-  Object.assign(s, { multi: 1, bots: [], safe: START_SAFE, soft: -1, idle: 0, quit: 0, took: 0 });
+  Object.assign(s, { multi: 1, bots: [], safe: START_SAFE, soft: -1, idle: 0, quit: 0, took: 0, lanes: new Map() });
   s.d = slot < 3 ? -3.8 : -9; s.x = track.road(s.d).c + [0, -5.6, 5.6][slot % 3];
   return s;
 }
@@ -36,7 +36,7 @@ function fleet(track) {
   return all.sort((a, b) => a.p - b.p);
 }
 // Боти між lo і hi: [{n, d, x, color}]. Ті, що їхали позаду старту, виїжджають на трасу аж на ENTRY
-export function traffic(track, tick, lo, hi) {
+export function traffic(track, tick, lo, hi, lanes) {
   const all = track.fleet ??= fleet(track), run = BOT_V * tick * TICK, out = [];
   let a = 0, b = all.length;
   while (a < b) { const m = (a + b) >> 1; if (all[m].p + run < lo) a = m + 1; else b = m; }
@@ -44,9 +44,24 @@ export function traffic(track, tick, lo, hi) {
     const q = all[a], d = q.p + run;
     if (q.p < FIRST - 35 && d < ENTRY) continue;
     const r = track.road(d), room = r.h - CAR_W / 2 - 1;
-    out.push({ n: a, d, x: r.c + Math.max(-room, Math.min(room, q.side * (r.h - q.k))), color: q.color });
+    const own = Math.max(-room, Math.min(room, q.side * (r.h - q.k)));
+    out.push({ n: a, d, x: r.c + Math.max(-room, Math.min(room, own + (lanes?.get(a) ?? 0))), color: q.color });
   }
   return out;
+}
+/* Боти об'їжджають тих, хто стоїть або їде повільніше за них, і далі лишаються в новій смузі.
+   cars: [{d, x, v}] усіх гравців, lanes: наскільки кожен бот відхилився від своєї смуги */
+const fits = (r, x) => Math.abs(x - r.c) <= r.h - CAR_W / 2 - 1;      // дивимося на дорогу там, де розминатимемося
+const LOOK = 36, GAP = CAR_W + 0.8, TURN = 26;
+export function dodge(track, tick, cars, lanes) {
+  const slow = cars.filter(c => c.v < BOT_V);
+  for (const c of slow) for (const b of traffic(track, tick, c.d - LOOK, c.d + CAR_H, lanes)) {
+    const near = slow.filter(o => o.d - b.d < LOOK && o.d - b.d > -CAR_H);
+    const free = x => near.every(o => Math.abs(x - o.x) >= GAP - 0.01);
+    if (free(b.x)) continue;
+    const ways = near.flatMap(o => [o.x - GAP, o.x + GAP]).filter(x => near.every(o => fits(track.road(o.d), x)) && free(x)).sort((p, q) => Math.abs(p - b.x) - Math.abs(q - b.x));
+    if (ways.length) lanes.set(b.n, (lanes.get(b.n) ?? 0) + Math.max(-TURN * TICK, Math.min(TURN * TICK, ways[0] - b.x)));
+  }
 }
 export const gearOf = delay => delay > 0x2200 ? 0 : delay > 0x1000 ? 1 : delay > FAST ? 2 : 3;
 export const over = s => (s.done || s.empty) && !s.move && !s.crash;
@@ -105,10 +120,10 @@ export function step(s, keys, track) {
   s.d += dd; s.x += s.vx * TICK;
 
   if (s.multi) {
-    // Бот, що наздоганяє ззаду, проїжджає крізь тебе: в оригіналі в спину теж ніхто не б'є
+    // Бот ззаду об'їжджає (dodge); якщо місця немає, проїде крізь: в оригіналі в спину теж ніхто не б'є
     const firm = live && s.tick * TICK > START_SAFE && !s.safe;
     let held = false;
-    for (const b of traffic(track, s.tick, s.d - 12, s.d + 12)) {
+    for (const b of traffic(track, s.tick, s.d - 12, s.d + 12, s.lanes)) {
       const y = b.d - s.d, was = y + dd - BOT_V * TICK;
       if (live && was > BOT_END && y <= BOT_END) s.passes++;
       if (Math.abs(y) >= CAR_H * 0.94 || Math.abs(b.x - s.x) >= CAR_W * 0.92) continue;
