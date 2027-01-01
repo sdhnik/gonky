@@ -69,7 +69,7 @@ export class Race {
     const f = i => v.getFloat32(4 + i * 4), p = { tick: v.getUint16(2), flags: v.getUint8(1), d: f(0), x: f(1), v: f(2), vx: f(3), crashes: v.getUint8(20) };
     if (p.tick <= r.a.tick || ![p.d, p.x, p.v, p.vx].every(Number.isFinite)) return;     // запізнілий або зіпсований пакет
     const was = this.where(r);
-    if (p.flags & CRASH && !(r.a.flags & CRASH) && !r.boom) r.boom = { at: this.now(), d: p.d, x: p.x };
+    if (p.flags & CRASH && !(r.a.flags & CRASH) && !r.boom) { r.boom = { at: this.now(), d: p.d, x: p.x }; if (Math.abs(p.d - this.car.d) < 32) this.events.push({ k: 'boom', id }); }
     r.path.push(r.a, p); r.a = p; r.heard = this.now();
     if (r.end?.lost) r.end = null;
     const is = this.where(r, true); r.ed = was.d - is.d; r.ex = was.x - is.x;

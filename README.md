@@ -6,6 +6,7 @@
 
 - `js/sim.js` рахує машину, `js/track.js` трасу, `js/render.js` малює
 - `js/room.js` кімната, спільний заїзд, зіткнення; `js/link.js` зв'язок між гравцями (WebRTC, знайомство через Trystero)
+- `js/sound.js` звук: двигун і світлофор з тими самими дільниками таймера, що в оригіналі
 - `js/main.js`, `js/lobby.js` екрани
 
 Перевірки: `node test/sim.test.mjs`, `node test/room.test.mjs`. Поганий інтернет у браузері: `?lag=120&jitter=60&loss=10`.

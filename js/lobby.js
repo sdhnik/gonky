@@ -11,8 +11,8 @@ export const part = d => Math.floor(Math.max(0, Math.min(1, d / LENGTH)) * 100) 
 export const clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
 export class Lobby {
-  constructor({ copy, paint, start, leave }) {
-    Object.assign(this, { copy, paint, leave, onstart: start }); this.room = null; this.trying = 0;
+  constructor({ copy, paint, start, leave, cue }) {
+    Object.assign(this, { copy, paint, leave, cue, onstart: start }); this.room = null; this.trying = 0;
     $('copy').onclick = () => this.invite();
     $('room-go').onclick = () => this.act();
     $('room-out').onclick = () => this.close();
@@ -83,6 +83,8 @@ export class Lobby {
     $('room-hits').textContent = r.hits ? 'так' : 'ні'; $('room-track').textContent = TRACKS[r.track]?.name ?? '';
     if (this.drawn !== r.track) { this.drawn = r.track; this.paint($('room-tracks'), r.track); }
 
+    if (r.seats.length > (this.count ?? 9)) this.cue('join');
+    this.count = r.seats.length;
     const far = race && new Map(race.table().map(x => [x.id, x]));
     const list = Array.from({ length: 6 }, (_, i) => {
       const s = r.seats[i]; if (!s) return { key: 'free', text: 'вільно' };

@@ -5,6 +5,7 @@ import { View, sprite, CAN, CAN_FILL } from './render.js';
 import { Input } from './input.js';
 import { Lobby, part as share, clock } from './lobby.js';
 import { newCode, readCode } from './link.js';
+import { Sound } from './sound.js';
 
 const $ = id => document.getElementById(id), all = s => [...document.querySelectorAll(s)];
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -12,6 +13,7 @@ const save = (k, v) => { try { localStorage.setItem('gonky.' + k, v); } catch {}
 const load = k => { try { return localStorage.getItem('gonky.' + k); } catch { return null; } };
 
 const view = new View($('game')), input = new Input($('pads')), sheet = $('sheet');
+const sound = new Sound(load('sound') !== 'off');
 let color = COLORS[load('car')] ? load('car') : 'red';
 let level = TRACKS[load('track')] ? load('track') : 'classic';
 const record = id => Number(load('best2.' + id)) || 0;
@@ -35,6 +37,35 @@ let multi = null;                   // спільний заїзд (Race) або
 
   for (const b of all('[data-fuel]')) b.innerHTML = '<i></i>'.repeat(14);
   for (const b of all('[data-revs]')) b.innerHTML = Array.from({ length: 18 }, (_, i) => `<i style="height:${24 + i * 4.4}%"></i>`).join('');
+}
+
+/* ---------- звук ---------- */
+function speaker() {
+  for (const b of all('[data-sound]')) {
+    b.setAttribute('aria-label', sound.on ? 'Вимкнути звук' : 'Увімкнути звук'); b.title = 'Звук (M)';
+    b.innerHTML = `<svg width="26" height="18" viewBox="0 0 13 9" shape-rendering="crispEdges" aria-hidden="true"><path fill="#fff" d="M0 3h2v3H0zM2 2h2v5H2zM4 1h1v7H4zM5 0h1v9H5z"/><path fill="${sound.on ? '#fff' : '#ff5238'}" d="${sound.on ? 'M8 3h1v3H8zM10 1h1v1h-1zM11 2h1v5h-1zM10 7h1v1h-1z' : 'M8 2h1v1H8zM9 3h1v1H9zM10 4h1v1h-1zM11 5h1v1h-1zM12 6h1v1h-1zM12 2h1v1h-1zM11 3h1v1h-1zM9 5h1v1H9zM8 6h1v1H8z'}"/></svg>`;
+  }
+}
+function mute() { save('sound', sound.toggle() ? 'on' : 'off'); speaker(); }
+for (const b of all('[data-sound]')) b.onclick = e => { mute(); if (e.detail) b.blur(); };      // щоб пробіл далі був газом
+for (const t of ['pointerdown', 'pointerup', 'keydown']) addEventListener(t, e => { if (!e.target.closest?.('[data-sound]')) sound.wake(); }, true);
+addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat && e.target.tagName !== 'INPUT') mute(); });
+speaker();
+
+// Усе, що чути в заїзді, випливає зі зміни стану машини: однаково для гри наодинці й з друзями
+let ear = {};
+function listen(driving) {
+  const bars = Math.ceil(car.fuel / FUEL * 14), now = { car, lamp: phase === 'lights' ? +$('lights').dataset.n || 0 : phase === 'drive' ? 4 : 0, crash: car.crash > 0, passes: car.passes, cans: car.fuel, bars, done: !!car.done, empty: !!car.empty && !car.done };
+  const was = ear; ear = now;
+  sound.engine(driving && car.v > 0 && !car.crash && !car.done ? car.delay : null);
+  if (was.car !== car) { if (now.lamp < 4) sound.lamp(now.lamp); return; }
+  if (now.lamp !== was.lamp && was.lamp < 4) { if (now.lamp === 4) sound.cue('go'); else sound.lamp(now.lamp); }
+  if (now.crash && !was.crash) sound.cue('crash');
+  if (now.passes > was.passes) sound.cue('pass');
+  if (now.cans > was.cans) sound.cue('can');
+  else if (bars < was.bars && bars <= 3 && !now.empty) sound.cue('low');
+  if (now.done && !was.done) sound.cue('finish');
+  if (now.empty && !was.empty) sound.cue('empty');
 }
 
 const copy = c => { const s = sprite(c), n = document.createElement('canvas'); n.width = 13; n.height = 19; n.getContext('2d').drawImage(s, 0, 0); return n; };
@@ -94,13 +125,14 @@ function gauges() {
 }
 
 /* ---------- екрани ---------- */
-function screen(name) { document.body.dataset.screen = name; layout(); }
+function screen(name) { document.body.dataset.screen = name; if ((name === 'start') !== sound.want) sound.music(name === 'start'); layout(); }
 function layout() {
   const w = innerWidth, h = innerHeight, touch = matchMedia('(pointer: coarse)').matches;
   document.body.classList.toggle('wide', w >= 860 && w > h && h > 500);
   document.body.classList.toggle('short', h <= 500 && w > h);
   document.body.classList.toggle('touch', touch);
   const race = document.body.dataset.screen === 'race', wide = document.body.classList.contains('wide');
+  document.body.style.setProperty('--hud', (wide ? 0 : $('hud').offsetHeight) + 'px');
   const box = $('stage').getBoundingClientRect();
   const top = race && !wide ? $('hud').offsetHeight : 0;
   const bottom = race && touch && !wide && !document.body.classList.contains('short') ? $('pads').offsetHeight : 0;
@@ -124,7 +156,7 @@ function toRoom() {
   phase = 'room'; input.active = false; input.clear(); $('lights').hidden = true; if (sheet.open) sheet.close();
   document.body.classList.remove('multi'); multi = null; track = makeTrack('classic'); view.use(track); demo = 900; screen('room'); lobby.show();
 }
-const lobby = new Lobby({ copy, paint: paintTrack, start: together, leave: home });
+const lobby = new Lobby({ copy, paint: paintTrack, start: together, leave: home, cue: k => sound.cue(k) });
 
 function race(state) {
   const seed = state?.seed ?? 1 + Math.floor(Math.random() * 1e6);
@@ -228,7 +260,7 @@ sheet.addEventListener('keydown', e => {
 sheet.addEventListener('cancel', e => { e.preventDefault(); if (phase === 'pause' || multi && !multi.end) resume(); });
 addEventListener('keydown', e => { if (phase === 'start' && !e.repeat && (e.code === 'Space' || e.code === 'Enter') && !e.target.closest?.('button,input')) { race(); e.preventDefault(); } });
 addEventListener('keydown', e => { if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat && !sheet.open) { pause(); e.preventDefault(); } });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) return; if (multi) input.clear(); else pause(); });
+document.addEventListener('visibilitychange', () => { sound.hide(document.hidden); if (!document.hidden) return; if (multi) input.clear(); else pause(); });
 addEventListener('resize', layout);
 
 /* ---------- спільний заїзд ---------- */
@@ -246,8 +278,11 @@ function shared(dt) {
     if (e.k === 'can' && e.mine) notes.push({ text: '+БЕНЗИН', x: car.x, off: 3, t: 0, color: '#ffd83a' });
     if (e.k === 'end' && e.id === multi.me) { input.active = false; input.clear(); }
     if (e.k === 'end' && e.done && !multi.end) notes.push({ ...SHOUT, off: 14, text: e.name.toUpperCase() + ' НА ФІНІШІ' });
+    if (e.k === 'end' && e.done && e.id !== multi.me) sound.cue('rival');
+    if (e.k === 'boom') sound.cue('crash', 0.35);
     if (e.k === 'lost' && !multi.end) notes.push({ ...SHOUT, off: 14, text: e.name.toUpperCase() + ' ЗНИК' });
   }
+  listen(true);
   if (phase === 'drive' && over(car)) { phase = 'over'; results(); }
   if (sheet.open && performance.now() - seen > 500) results();
   for (const n of notes) n.t += dt / (n.slow ?? 0.8);
@@ -290,9 +325,10 @@ function frame(now) {
       if (prev.crash > 0 !== car.crash > 0) prev = { ...car, bots: car.bots.map(b => ({ ...b })) };   // повернення на дорогу без ривка
       if (car.passes > prev.passes) notes.push({ text: '+100', x: car.x + 6, off: -2, t: 0 });
       if (car.cans !== prev.cans) notes.push({ text: '+БЕНЗИН', x: car.x, off: 3, t: 0, color: '#ffd83a' });
-      if (over(car)) { finish(); break; }
+      if (over(car)) { listen(true); finish(); break; }
     }
   }
+  listen(phase === 'drive');
   if (phase === 'drive') {
     for (const c of grid) { c.v = Math.min(150, c.v + 75 * dt); c.d += c.v * dt; }
     grid = grid.filter(c => c.d < car.d + 50);
@@ -320,4 +356,4 @@ function boot(d) {
 if (hot?.ready) hot.ready(boot); else boot(hot?.data);
 // Коли шрифт завантажився, перемальовуємо трасу ним
 if (document.fonts) document.fonts.load('20px VGA', '#а█').then(() => { layout(); if (phase === 'start') choose(level); }, () => {});
-self.gonky = { get state() { return { phase, car, seed: track.seed }; }, get track() { return track; }, get multi() { return multi; }, lobby };
+self.gonky = { get state() { return { phase, car, seed: track.seed }; }, get track() { return track; }, get multi() { return multi; }, lobby, sound };
