@@ -200,3 +200,13 @@ body.short #lights{top:16%}body.short #lights i{width:32px;height:32px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 #install{min-height:44px;padding:0 20px}@media(max-height:720px){#install{display:none}}
+
+/* глядач */
+#eye{min-height:56px;gap:14px}#eye svg{flex:none}
+#watch{position:fixed;z-index:2;left:0;right:0;bottom:0;display:none;grid-template-columns:64px minmax(0,1fr) 64px;gap:10px;padding:16px 12px calc(20px + env(safe-area-inset-bottom,0px));background:var(--case);border:8px solid var(--case-hi);border-right-color:var(--case-lo);border-bottom-color:var(--case-lo)}
+body.watching #watch{display:grid}body.watching #pads,body.watching #pause{display:none!important}body.watching .many p span:last-child{visibility:hidden}
+#watch .btn{padding:0;min-height:60px}#watch #watch-back{grid-column:1/4;min-height:52px}
+#watch-who{display:flex;align-items:center;justify-content:center;gap:16px;padding:8px 14px;overflow:hidden}#watch-who canvas{flex:none;width:26px;height:38px;image-rendering:pixelated}#watch-who b{font:400 clamp(16px,6vw,32px)/1.1 var(--px);white-space:nowrap}
+body.wide #watch,body.short #watch{right:auto;left:calc((100% - var(--panel)) / 2);transform:translateX(-50%);width:min(640px,calc(100% - var(--panel) - 32px));grid-template-columns:60px minmax(0,1fr) 60px 150px;padding:12px}
+body.wide #watch{bottom:24px}body.wide #watch #watch-back,body.short #watch #watch-back{grid-column:auto;min-height:60px}
+body.short #watch{padding:6px;bottom:6px;border-width:4px}body.short #watch .btn,body.short #watch #watch-back{min-height:44px}body.short #watch-who{padding:2px 12px}body.short #eye{min-height:44px}

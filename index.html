@@ -55,6 +55,8 @@
   <div class="stack"><div class="btn pad brake" data-key="8">ГАЛЬМО</div><div class="btn red pad gas" data-key="1">ГАЗ</div></div>
 </div>
 
+<section id="watch" aria-label="Перегляд заїзду"><button class="btn" id="watch-prev" aria-label="Попередній гравець"><svg width="24" height="24" viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true"><path fill="#fff" d="M7 1h2v2H7zM5 3h2v2H5zM3 5h2v2H3zM5 7h2v2H5zM7 9h2v2H7z"/></svg></button><div class="screen" id="watch-who" aria-live="polite"></div><button class="btn" id="watch-next" aria-label="Наступний гравець"><svg width="24" height="24" viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true"><path fill="#fff" d="M3 1h2v2H3zM5 3h2v2H5zM7 5h2v2H7zM5 7h2v2H5zM3 9h2v2H3z"/></svg></button><button class="btn" id="watch-back">До таблиці</button></section>
+
 <main id="start">
   <h1 aria-label="Гонки" id="logo"></h1>
   <div class="garage">
@@ -92,6 +94,7 @@
   <div class="screen big"><p><span id="sheet-label"></span><span id="sheet-best"></span></p><b id="sheet-score"></b></div>
   <div class="screen" id="table" role="table" aria-label="Результати"></div>
   <dl id="sheet-rows"></dl>
+  <button id="eye" class="btn" hidden><svg width="36" height="20" viewBox="0 0 18 10" shape-rendering="crispEdges" aria-hidden="true"><path fill="#fff" d="M5 0h8v1h2v1h2v2h1v2h-1v2h-2v1h-2v1H5V9H3V8H1V6H0V4h1V2h2V1h2z"/><path fill="#3d3d49" d="M5 1h8v1h2v2h1v2h-1v2h-2v1H5V8H3V6H2V4h1V2h2z"/><path fill="#ffd83a" d="M7 2h4v1h1v4h-1v1H7V7H6V3h1z"/><path fill="#101014" d="M8 4h2v2H8z"/></svg>Дивитися, хто доїде</button>
   <div class="two"><button id="sheet-go" class="btn red"></button><button id="sheet-back" class="btn">В гараж</button></div>
 </dialog>
 

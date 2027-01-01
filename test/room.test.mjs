@@ -95,6 +95,14 @@ for (const [hits, size, bold, track] of [[true, 4, false, 'classic'], [true, 6, 
   const w = world(), [a, b, c] = ['А', 'Б', 'В'].map((x, i) => w.add(x, !i)); w.run(4000); a.room.go(3); b.keys = () => 0; w.run(20000); w.kill(a); w.run(25000);
   assert(b.race.end.quit && c.race.rivals.get('p1').end && c.race.rivals.get('p0').end.lost && c.race.judge !== 'p0'); w.run(400000, () => !c.race.settled); w.run(500); assert(c.race.settled && b.race.settled); console.log('стоянка і зникнення: гаразд, місце того, хто доїхав:', c.race.place);
 }
+{ // Глядач бачить того, хто ще їде, там, де він є насправді, і знає його бензин
+  const w = world({ lag: 70, jitter: 40, loss: 0.05 }), [a, b, c] = ['А', 'Б', 'В'].map((x, i) => w.add(x, !i)); w.run(4000); a.room.go(3); w.run(12000);
+  a.race.car.d = LENGTH - 50; w.run(3000); assert(a.race.end.done && a.race.running.length === 2); b.race.car.fuel = FUEL * 0.4;
+  const gap = ms => { let n = 0, sum = 0, max = 0, ticks = new Set(); w.run(ms, () => { const r = a.race.rivals.get(b.id), e = Math.abs(a.race.where(r).d - b.race.car.d); ticks.add(r.a.tick); if (b.race.car.crash || r.boom) return; n++; sum += e; max = Math.max(max, e); }); return { avg: sum / n, max, rate: ticks.size / ms * 1000 }; };
+  const before = gap(6000); a.race.watch(b.id); w.run(500); const on = gap(6000); assert(Math.abs(a.race.eye.a.fuel - b.race.car.fuel) < FUEL * 0.02); a.race.watch(null); w.run(500); const off = gap(4000);
+  console.log(`глядач: пакетів за секунду ${before.rate.toFixed(0)} → ${on.rate.toFixed(0)} → ${off.rate.toFixed(0)}, похибка місця ${on.avg.toFixed(2)} ряду, найбільша ${on.max.toFixed(1)}`); assert(on.rate > 11 && off.rate < 6 && on.avg < 1.5);
+  a.race.watch(b.id); w.kill(b); w.run(3000); assert(a.race.eye.end.lost && a.race.running.length === 1); a.race.watch(c.id); c.race.car.d = LENGTH - 50; w.run(4000); assert(a.race.settled && !a.race.running.length);
+}
 // Хто стоїть або повзе, того боти об'їжджають
 for (const track of ['classic', 'forest', 'river', 'serpent', 'random']) for (const [name, speed] of [['стоїть', 0], ['повільно', 30], ['майже як бот', 65]]) {
   const w = world({ seed: 5 }), a = w.add('А', true, { track }), b = w.add('Б', false); w.run(4000); a.room.go(9); let bad = 0, near = 0, jump = 0, deep = 0, pop = 0, since = 0; const seen = new Set(), on = new Map(); const old = new Map();

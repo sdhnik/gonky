@@ -22,6 +22,7 @@ let track = makeTrack(level, 1), car = newCar(track), prev = { ...car };
 let phase = 'start';               // start | lights | drive | pause | over
 let lights = 0, late = 0, last = 0, demo = 0, lift = 9;
 let grid = [], notes = [];           // суперники на старті та написи «+100»
+let watching = null;                // за ким дивимося після свого фінішу (номер гравця)
 let multi = null;                   // спільний заїзд (Race) або null, коли їдеш сам
 
 /* ---------- статичні деталі ---------- */
@@ -58,6 +59,9 @@ sound.wake();                        // де браузер уже довіря�
 let ear = {};
 const buzz = p => { try { if (document.body.classList.contains('touch')) navigator.vibrate?.(p); } catch {} };
 function listen(driving) {
+  if (watching) {                     // чуємо двигун того, за ким стежимо
+    const v = multi.seen.v; sound.engine(v > 1 ? Math.max(0x200, Math.min(0x4000, (SY / v - 0.0201) * 2.5e6 / 24)) : null); return;
+  }
   const bars = Math.ceil(car.fuel / FUEL * 14), now = { car, lamp: phase === 'lights' ? +$('lights').dataset.n || 0 : phase === 'drive' ? 4 : 0, crash: car.crash > 0, passes: car.passes, cans: car.fuel, bars, done: !!car.done, empty: !!car.empty && !car.done };
   const was = ear; ear = now;
   sound.engine(driving && car.v > 0 && !car.crash && !car.done ? car.delay : null);
@@ -103,20 +107,22 @@ const shown = {};
 const set = (k, v, fn) => { if (shown[k] !== v) { shown[k] = v; fn(v); } };
 const text = (sel, v) => { for (const e of all(sel)) e.textContent = v; };
 function gauges() {
+  const g = watching ? { v: multi.seen.v, fuel: multi.eye.a.fuel } : car;
   set('score', String(score(car)).padStart(5, '0'), v => text('[data-score]', v));
   set('best', String(best), v => text('[data-best]', v));
-  set('speed', Math.round(car.v * KMH), v => text('[data-speed]', v));
-  set('revs', Math.round(car.v / VMAX * 18), v => { for (const b of all('[data-revs]')) [...b.children].forEach((i, n) => { i.style.background = n >= v ? '' : n > 14 ? '#ff5238' : n > 9 ? '#ffd83a' : '#6fe05a'; }); });
-  set('fuel', Math.ceil(car.fuel / FUEL * 14), v => { for (const b of all('[data-fuel]')) [...b.children].forEach((i, n) => { i.style.background = n >= v ? '' : n < 3 ? '#ff5238' : n < 6 ? '#ffd83a' : '#6fe05a'; }); });
+  set('speed', Math.round(g.v * KMH), v => text('[data-speed]', v));
+  set('revs', Math.round(g.v / VMAX * 18), v => { for (const b of all('[data-revs]')) [...b.children].forEach((i, n) => { i.style.background = n >= v ? '' : n > 14 ? '#ff5238' : n > 9 ? '#ffd83a' : '#6fe05a'; }); });
+  set('fuel', Math.ceil(g.fuel / FUEL * 14), v => { for (const b of all('[data-fuel]')) [...b.children].forEach((i, n) => { i.style.background = n >= v ? '' : n < 3 ? '#ff5238' : n < 6 ? '#ffd83a' : '#6fe05a'; }); });
   if (multi) {
-    set('place', multi.place, v => text('[data-place]', v));
+    const star = watching ?? multi.me;
+    set('place', multi.table().findIndex(x => x.id === star) + 1, v => text('[data-place]', v));
     for (const [id, pins] of markers) {
       const o = multi.rivals.get(id), at = id === multi.me ? car.d : o.end?.done || o.gone ? -1 : o.a.d;
       set('map' + id, Math.round(Math.max(-1, Math.min(1, at / LENGTH)) * 400) / 400, t => {
         pins.forEach(c => { c.hidden = t < 0 && id !== multi.me && at < -20; }); t = Math.max(0, t); pins[0].style.bottom = `calc(26px + (100% - 54px) * ${t})`; pins[1].style.left = `calc(30px + (100% - 50px) * ${t})`;
-        if (id === multi.me) document.querySelector('.me').style.bottom = `calc(38px + (100% - 78px) * ${t})`;
       });
-      if (o && (o.end?.done || o.gone)) pins.forEach(c => { c.hidden = true; });
+      if (o ? o.end?.done || o.gone : watching) pins.forEach(c => { c.hidden = true; });
+      if (id === star) set('me', Math.round(Math.max(0, Math.min(1, at / LENGTH)) * 400) / 400, t => { document.querySelector('.me').style.bottom = `calc(38px + (100% - 78px) * ${t})`; });
     }
   } else set('map', Math.round(Math.max(0, Math.min(1, car.d / LENGTH)) * 400) / 400, t => {
     const up = `calc(26px + (100% - 54px) * ${t})`;
@@ -138,7 +144,7 @@ function layout() {
   document.body.style.setProperty('--hud', (wide ? 0 : $('hud').offsetHeight) + 'px');
   const box = $('stage').getBoundingClientRect();
   const top = race && !wide ? $('hud').offsetHeight : 0;
-  const bottom = race && touch && !wide && !document.body.classList.contains('short') ? $('pads').offsetHeight : 0;
+  const bottom = race && watching ? $('watch').offsetHeight + (wide ? 32 : 0) : race && touch && !wide && !document.body.classList.contains('short') ? $('pads').offsetHeight : 0;
   view.resize(box.width, box.height, top, bottom);
 }
 const part = () => share(car.d);
@@ -146,7 +152,7 @@ const part = () => share(car.d);
 let markers = new Map();
 // Спільний заїзд: світлофор і годинник у всіх однакові
 function together(game) {
-  multi = game; track = game.track; view.use(track); car = game.car; prev = game.prev;
+  unwatch(); multi = game; track = game.track; view.use(track); car = game.car; prev = game.prev;
   markers = new Map(game.seats.map((s, i) => [s.id, all('[data-map]').map((m, flat) => { const c = copy(s.color); if (flat) c.style.top = game.seats.length < 3 ? '50%' : i % 2 ? '78%' : '28%'; else c.style.left = game.seats.length < 3 ? ['20px', '44px'][i] : ['12px', '32px', '52px'][i % 3]; return c; })]));
   all('[data-map]').forEach((m, k) => m.replaceChildren(...[...markers].filter(([id]) => id !== game.me).map(([, c]) => c[k]), markers.get(game.me)[k]));
   for (const k in shown) delete shown[k];
@@ -156,6 +162,7 @@ function together(game) {
   document.activeElement?.blur();
 }
 function toRoom() {
+  unwatch();
   phase = 'room'; input.active = false; input.clear(); $('lights').hidden = true; if (sheet.open) sheet.close();
   document.body.classList.remove('multi'); multi = null; track = makeTrack('classic'); view.use(track); demo = 900; screen('room'); lobby.show();
 }
@@ -178,7 +185,7 @@ function race(state) {
   document.activeElement?.blur();
 }
 function home() {
-  multi = null; document.body.classList.remove('multi'); phase = 'start'; input.active = false; input.clear(); $('lights').hidden = true;
+  unwatch(); multi = null; document.body.classList.remove('multi'); phase = 'start'; input.active = false; input.clear(); $('lights').hidden = true;
   if (sheet.open) sheet.close();
   track = makeTrack('classic'); view.use(track); choose(level); demo = 40;
   screen('start');
@@ -188,7 +195,7 @@ function rows(list) {
 }
 const title = t => { $('sheet-title').textContent = t; $('sheet-title').className = t.length > 9 ? 'long' : ''; };
 let opened = 0, before = 'drive';
-function show() { sheet.showModal(); sheet.scrollTop = 0; opened = performance.now(); $('sheet-title').focus(); }
+function show() { if (!multi) $('eye').hidden = true; sheet.showModal(); sheet.scrollTop = 0; opened = performance.now(); $('sheet-title').focus(); }
 function pause() {
   if (phase !== 'drive' && phase !== 'lights') return;
   if (multi) { input.clear(); input.active = false; results(); return; }
@@ -204,8 +211,37 @@ function results() {
   title(!e ? 'Заїзд триває' : e.done ? (place === 1 ? 'Перемога!' : place + '-е місце') : e.quit ? 'Стояв задовго' : 'Бензин скінчився');
   $('table').replaceChildren(...lobby.table(multi)); seen = performance.now();
   $('sheet-go').textContent = e ? 'Ще раз' : 'Далі'; $('sheet-back').textContent = e ? 'В гараж' : 'Вийти';
+  $('eye').hidden = !e || !multi.running.length;
   if (!sheet.open) show();
 }
+
+/* ---------- глядач ---------- */
+let hold = 0;                        // скільки ще тримати камеру на тому, хто щойно фінішував
+function look(id) {
+  const r = multi?.rivals.get(id); if (!r) return;
+  watching = id; multi.watch(id); hold = 1.6; notes = []; lift = 9 * (1 - r.a.v / VMAX);
+  const b = document.createElement('b'); b.textContent = r.name; $('watch-who').replaceChildren(copy(r.color), b); text('.me', r.name);
+  delete shown.me; delete shown['map' + multi.me];
+  document.body.classList.add('watching'); layout();
+}
+function unwatch() {
+  if (!watching) return;
+  multi?.watch(null); watching = null; delete shown.me; if (multi) delete shown['map' + multi.me];
+  text('.me', 'ти'); sound.engine(null); document.body.classList.remove('watching'); layout();
+}
+function turn(step) {
+  const ids = multi.running.map(x => x.id), i = ids.indexOf(watching);
+  if (ids.length) look(ids[i < 0 ? 0 : (i + step + ids.length) % ids.length]);
+}
+$('eye').onclick = () => { const first = multi.running[0]; if (first) { sheet.close(); look(first.id); document.activeElement?.blur(); } };
+$('watch-prev').onclick = () => turn(-1);
+$('watch-next').onclick = () => turn(1);
+$('watch-back').onclick = () => { unwatch(); results(); };
+addEventListener('keydown', e => {
+  if (!watching || sheet.open) return;
+  if (e.code === 'ArrowLeft' || e.code === 'KeyA') turn(-1); else if (e.code === 'ArrowRight' || e.code === 'KeyD') turn(1); else if (e.code === 'Escape' && !e.repeat) $('watch-back').click(); else return;
+  e.preventDefault();
+});
 let seen = 0;
 function resume() {
   if (multi) { sheet.close(); input.active = true; document.activeElement?.blur(); return; }
@@ -280,23 +316,25 @@ function shared(dt) {
     if (e.k === 'hit') notes.push({ ...SHOUT, text: 'ТИ І ' + e.name.toUpperCase() });
     if (e.k === 'can' && e.mine) notes.push({ text: '+БЕНЗИН', x: car.x, off: 3, t: 0, color: '#ffd83a' });
     if (e.k === 'end' && e.id === multi.me) { input.active = false; input.clear(); }
-    if (e.k === 'end' && e.done && !multi.end) notes.push({ ...SHOUT, off: 14, text: e.name.toUpperCase() + ' НА ФІНІШІ' });
+    if (e.k === 'end' && e.done && (!multi.end || watching)) notes.push({ ...SHOUT, off: 14, text: e.name.toUpperCase() + ' НА ФІНІШІ' });
     if (e.k === 'end' && e.done && e.id !== multi.me) sound.cue('rival');
-    if (e.k === 'boom') sound.cue('crash', 0.35);
-    if (e.k === 'lost' && !multi.end) notes.push({ ...SHOUT, off: 14, text: e.name.toUpperCase() + ' ЗНИК' });
+    if (e.k === 'boom') sound.cue('crash', e.id === watching ? 1 : 0.35);
+    if (e.k === 'lost' && (!multi.end || watching)) notes.push({ ...SHOUT, off: 14, text: e.name.toUpperCase() + ' ЗНИК' });
   }
   listen(true);
   if (phase === 'drive' && over(car)) { phase = 'over'; results(); }
   if (sheet.open && performance.now() - seen > 500) results();
+  if (watching && multi.eye.end && (hold -= dt) < 0) { if (multi.running.length) turn(0); else { unwatch(); results(); } }
   for (const n of notes) n.t += dt / (n.slow ?? 0.8);
   notes = notes.filter(n => n.t < 1);
-  lift += (9 * (1 - car.v / VMAX) - lift) * Math.min(1, dt * 1.6);
-  const now = Math.max(0, multi.time), t = Math.min(1, now - Math.floor(now)), d = mix(prev.d, car.d, t), x = mix(prev.x, car.x, t);
+  lift += (9 * (1 - multi.seen.v / VMAX) - lift) * Math.min(1, dt * 1.6);
+  const now = Math.max(0, multi.time), t = Math.min(1, now - Math.floor(now)), r = multi.eye, hit = r?.boom ?? (r && multi.where(r));
+  const d = hit ? Math.min(hit.d, LENGTH + 20) : mix(prev.d, car.d, t), x = hit ? hit.x : mix(prev.x, car.x, t);
   // Захист після аварії: машина блимає
   const blink = car.safe > 0 && car.tick * TICK > 3.1 && (calm.matches || Math.floor(car.safe * 8) % 2 === 1);
   view.draw({ d: d - lift, x }, [
     ...traffic(track, Math.max(0, now - 1), d - 25, d + 45, car.lanes, car.hidden).map(b => ({ ...b, ghost: car.soft === b.n })), ...multi.others(),
-    { d, x, color: multi.seat.color, vx: car.vx, ghost: blink, crash: car.crash > 0 ? 1 - car.crash / CRASH_TIME : 0 }
+    ...watching ? [] : [{ d, x, color: multi.seat.color, vx: car.vx, ghost: blink, crash: car.crash > 0 ? 1 - car.crash / CRASH_TIME : 0 }]
   ], dt, track.cans.filter((_, i) => !((car.cans | car.took) >> i & 1)), notes.map(n => ({ ...n, x: n.x ?? track.road(d + n.off).c, d: d + n.off })));
   gauges();
 }
