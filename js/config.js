@@ -8,6 +8,7 @@ export const LENGTH = 8480 * SY;       // 212 поділок шкали по 40 
 export const SLOW = 0x4000, FAST = 0x200;
 const ROW_A = 0.0201, ROW_B = 24 / 2.5e6;
 export const speed = delay => SY / (ROW_A + ROW_B * delay);
+export const delayOf = v => v > 1 ? Math.max(FAST, Math.min(SLOW, (SY / v - ROW_A) / ROW_B)) : SLOW;   // навпаки: за швидкістю пауза
 export const VMAX = speed(FAST);       // близько 100 рядів за секунду
 export const KMH = 180 / VMAX;
 
@@ -30,7 +31,6 @@ export const CRASH_TIME = 1.1;
 export const AHEAD = 30;               // стільки рядів видно попереду на будь-якому екрані
 export const CANS = 3;                 // каністри на трасі (в оригіналі їх не було)
 // Мультиплеєр
-export const BOT_V = VMAX * 0.75;       // боти спільні для всіх, тому мають власну швидкість: на повному ходу обганяєш так само, як в оригіналі
 export const START_SAFE = 3;           // стільки секунд після старту гравці не зачіпають одне одного
 export const CRASH_SAFE = 2.5;         // захист після аварії
 export const IDLE = 30;                // хто стоїть довше, той зійшов

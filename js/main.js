@@ -1,6 +1,6 @@
-import { TICK, LENGTH, SY, VMAX, KMH, COLORS, CRASH_TIME, FUEL, PASS } from './config.js';
+import { TICK, LENGTH, SY, VMAX, KMH, COLORS, CRASH_TIME, FUEL, PASS, delayOf } from './config.js';
 import { makeTrack, outline, TRACKS } from './track.js';
-import { newCar, step, score, bonus, over, traffic } from './sim.js';
+import { newCar, step, score, bonus, over } from './sim.js';
 import { View, sprite, CAN, CAN_FILL } from './render.js';
 import { Input } from './input.js';
 import { Lobby, part as share, clock } from './lobby.js';
@@ -60,7 +60,7 @@ let ear = {};
 const buzz = p => { try { if (document.body.classList.contains('touch')) navigator.vibrate?.(p); } catch {} };
 function listen(driving) {
   if (watching) {                     // чуємо двигун того, за ким стежимо
-    const v = multi.seen.v; sound.engine(v > 1 ? Math.max(0x200, Math.min(0x4000, (SY / v - 0.0201) * 2.5e6 / 24)) : null); return;
+    const v = multi.seen.v; sound.engine(v > 1 ? delayOf(v) : null); return;
   }
   const bars = Math.ceil(car.fuel / FUEL * 14), now = { car, lamp: phase === 'lights' ? +$('lights').dataset.n || 0 : phase === 'drive' ? 4 : 0, crash: car.crash > 0, passes: car.passes, cans: car.fuel, bars, done: !!car.done, empty: !!car.empty && !car.done };
   const was = ear; ear = now;
@@ -302,6 +302,8 @@ addEventListener('keydown', e => { if ((e.code === 'Escape' || e.code === 'KeyP'
 document.addEventListener('visibilitychange', () => { sound.hide(document.hidden); if (!document.hidden) return; if (multi) input.clear(); else pause(); });
 addEventListener('resize', layout);
 
+const botsAt = (d, t) => car.bots.flatMap((b, i) => { const o = prev.bots[i]; return b.on ? [{ d: d + (o?.on ? mix(o.y, b.y, t) : b.y), x: o?.on ? mix(o.x, b.x, t) : b.x, color: b.color }] : []; });
+
 /* ---------- спільний заїзд ---------- */
 const SHOUT = { off: 9, t: 0, slow: 2.2, color: '#ffd83a' };
 function shared(dt) {
@@ -333,7 +335,7 @@ function shared(dt) {
   // Захист після аварії: машина блимає
   const blink = car.safe > 0 && car.tick * TICK > 3.1 && (calm.matches || Math.floor(car.safe * 8) % 2 === 1);
   view.draw({ d: d - lift, x }, [
-    ...traffic(track, Math.max(0, now - 1), d - 25, d + 45, car.lanes, car.hidden).map(b => ({ ...b, ghost: car.soft === b.n })), ...multi.others(),
+    ...watching ? multi.theirs : botsAt(d, t), ...multi.others(),
     ...watching ? [] : [{ d, x, color: multi.seat.color, vx: car.vx, ghost: blink, crash: car.crash > 0 ? 1 - car.crash / CRASH_TIME : 0 }]
   ], dt, track.cans.filter((_, i) => !((car.cans | car.took) >> i & 1)), notes.map(n => ({ ...n, x: n.x ?? track.road(d + n.off).c, d: d + n.off })));
   gauges();
@@ -379,8 +381,7 @@ function frame(now) {
     lift += (9 * (1 - car.v / VMAX) - lift) * Math.min(1, dt * 1.6);
   }
   const t = phase === 'drive' ? late / TICK : 1, d = mix(prev.d, car.d, t), x = mix(prev.x, car.x, t);
-  const bots = car.bots.flatMap((b, i) => { const o = prev.bots[i]; return b.on ? [{ d: d + (o?.on ? mix(o.y, b.y, t) : b.y), x: o?.on ? mix(o.x, b.x, t) : b.x, color: b.color }] : []; });
-  view.draw({ d: d - lift, x }, [...grid, ...bots, { d, x, color, vx: car.vx, crash: car.crash > 0 ? 1 - car.crash / CRASH_TIME : 0 }], dt,
+  view.draw({ d: d - lift, x }, [...grid, ...botsAt(d, t), { d, x, color, vx: car.vx, crash: car.crash > 0 ? 1 - car.crash / CRASH_TIME : 0 }], dt,
     track.cans.filter((_, i) => !(car.cans >> i & 1)), notes.map(n => ({ ...n, d: d + n.off })));
   gauges();
 }

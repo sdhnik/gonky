@@ -2,7 +2,7 @@
 import assert from 'node:assert';
 import { existsSync, readFileSync } from 'node:fs';
 import { makeTrack, TRACKS } from '../js/track.js';
-import { newCar, newRacer, traffic, step, score, over, bonus, GAS, LEFT, RIGHT, BRAKE } from '../js/sim.js';
+import { newCar, newRacer, step, score, over, bonus, GAS, LEFT, RIGHT, BRAKE } from '../js/sim.js';
 import { LENGTH, TICK, SX, SY, STEER, STEER_TOP, CAR_W, FUEL, VMAX } from '../js/config.js';
 
 import { safe, think, TOP } from './driver.mjs';
@@ -26,7 +26,7 @@ for (const id of Object.keys(TRACKS)) for (let seed = 1; seed <= (id === 'random
   const { s } = drive(t, false); assert(s.done && !s.crashes, `${id} ${seed}: ${s.crashes} аварій на ${s.d | 0}`);
   if (seed === 1) { const q = drive(t, true).s; console.log(TRACKS[id].name.padEnd(10), 'чистий заїзд', (s.done * TICK).toFixed(0) + ' с, запас', tight.toFixed(1), '| вузько', narrow(t) + '% | бензину лишилось', (s.fuel / FUEL * 100).toFixed(0) + '% | із ботами:', q.done ? 'фініш ' + (q.done * TICK).toFixed(0) + ' с' : 'без бензину на ' + (q.d / LENGTH * 100).toFixed(0) + '%', 'обгонів', q.passes, 'аварій', q.crashes, 'рахунок', score(q), '| генерація', ms.toFixed(0) + ' мс'); }
 }
-// Спільні боти мультиплеєра мають бути не важчими й не легшими за оригінальних
+// У мультиплеєрі боти ті самі, тож і результат має бути близький до гри наодинці
 for (const id of Object.keys(TRACKS)) { const q = drive(makeTrack(id, 1), true, true).s; console.log('мультиплеєр,', TRACKS[id].name.padEnd(10), q.done ? 'фініш ' + (q.done * TICK).toFixed(0) + ' с' : 'без бензину на ' + (q.d / LENGTH * 100).toFixed(0) + '%', 'обгонів', q.passes, 'аварій', q.crashes); }
 const a = makeTrack('random', 7), b = makeTrack('random', 7);
 for (let d = -50; d < LENGTH + 50; d += 37) assert.deepEqual(a.row(d), b.row(d));

@@ -18,6 +18,8 @@ export class Lobby {
     $('room-out').onclick = () => this.close();
     $('hits-on').onclick = () => this.room?.rules({ hits: true });
     $('hits-off').onclick = () => this.room?.rules({ hits: false });
+    $('walls-on').onclick = () => this.room?.rules({ walls: true });
+    $('walls-off').onclick = () => this.room?.rules({ walls: false });
     for (const b of $('room-tracks').querySelectorAll('[data-turn]')) b.onclick = () => {
       const ids = Object.keys(TRACKS); this.room?.rules({ track: ids[(ids.indexOf(this.room.track) + +b.dataset.turn + ids.length) % ids.length] });
     };
@@ -80,7 +82,8 @@ export class Lobby {
     const boss = r.seats.find(s => s.id === r.host)?.name ?? '';
     wait.textContent = r.busy ? 'Ще триває заїзд. Новий почнеться, коли всі доїдуть.' : host ? (!others.length ? 'Чекаємо друзів.' : slow.length ? 'Ще не готові: ' + slow.join(', ') + '.' : 'Усі готові.') : `Заїзд починає ${boss}.`;
     $('hits-on').setAttribute('aria-pressed', r.hits); $('hits-off').setAttribute('aria-pressed', !r.hits);
-    $('room-hits').textContent = r.hits ? 'так' : 'ні'; $('room-track').textContent = TRACKS[r.track]?.name ?? '';
+    $('walls-on').setAttribute('aria-pressed', r.walls); $('walls-off').setAttribute('aria-pressed', !r.walls);
+    $('room-walls').textContent = r.walls ? 'так' : 'ні'; $('room-hits').textContent = r.hits ? 'так' : 'ні'; $('room-track').textContent = TRACKS[r.track]?.name ?? '';
     if (this.drawn !== r.track) { this.drawn = r.track; this.paint($('room-tracks'), r.track); }
 
     if (r.seats.length > (this.count ?? 9)) this.cue('join');
