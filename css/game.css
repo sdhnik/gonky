@@ -213,3 +213,8 @@ body.short #watch{padding:6px;bottom:6px;border-width:4px}body.short #watch .btn
 
 /* невисоке вікно комп'ютера: кнопки кімнати мають бути видні без прокрутки */
 @media(min-width:860px) and (min-height:501px) and (max-height:900px){.hint,.case h2{display:none}.code{padding:14px 18px;gap:12px}.acts .red{min-height:64px}}
+
+/* швидкі дотики не збільшують сторінку і не виділяють текст (Safari) */
+html,body,body *{touch-action:manipulation;-webkit-touch-callout:none}
+body :not(input){-webkit-user-select:none;user-select:none}
+#pads,#pads *,body[data-screen=race] #stage,body[data-screen=race] #stage *,body[data-screen=race] #hud{touch-action:none}
