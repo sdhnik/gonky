@@ -1,6 +1,6 @@
 // Чиста симуляція: стан + натиснуті кнопки -> наступний стан.
 // Ні екрана, ні годинника; випадковість лежить у самому стані, тому заїзд можна записати й відтворити.
-import { SX, SY, TICK, LENGTH, SLOW, FAST, VMAX, speed, GEARS, STEER, STEER_TOP, FUEL, CRASH_FUEL, CAN_FUEL, PASS, FUEL_BONUS, CAR_W, CAR_H, CRASH_TIME, AHEAD, START_SAFE, CRASH_SAFE, IDLE } from './config.js';
+import { SX, SY, TICK, LENGTH, SLOW, FAST, VMAX, BOT_V, speed, GEARS, STEER, STEER_TOP, FUEL, CRASH_FUEL, CAN_FUEL, PASS, FUEL_BONUS, CAR_W, CAR_H, CRASH_TIME, AHEAD, START_SAFE, CRASH_SAFE, IDLE } from './config.js';
 
 export const GAS = 1, LEFT = 2, RIGHT = 4, BRAKE = 8;
 const BOT_TOP = AHEAD + CAR_H, BOT_END = -3 * SY;      // де з'являються і де зникають
@@ -21,10 +21,10 @@ export function newCar(track) {
   return s;
 }
 
-/* Машина для спільного заїзду: тік рахує час заїзду. Боти в кожного свої, такі самі, як наодинці. soft: об бордюр не розбиваємось */
+/* Машина для спільного заїзду: тік рахує час заїзду, боти спільні (pack.js). soft: об бордюр не розбиваємось */
 export function newRacer(track, slot, soft = false) {
   const s = newCar(track);
-  Object.assign(s, { multi: 1, safe: START_SAFE, soft: +soft, idle: 0, quit: 0, took: 0 });
+  Object.assign(s, { multi: 1, bots: [], struck: null, safe: START_SAFE, soft: +soft, idle: 0, quit: 0, took: 0 });
   s.d = slot < 3 ? -3.8 : -9; s.x = track.road(s.d).c + [0, -5.6, 5.6][slot % 3];
   return s;
 }
@@ -36,7 +36,18 @@ export function crash(s, force) {
   if (s.gear >= 2 || force) s.fuel = Math.max(0, s.fuel - CRASH_FUEL);
 }
 
-export function step(s, keys, track) {
+// Спільні боти: обгони й дотики. dd: скільки я проїхав за цей тік
+function touch(s, pack, dd, live) {
+  for (const b of pack.near(s.tick, s.d - 12, s.d + 12)) {
+    const y = b.d - s.d, was = y + dd - BOT_V * TICK;
+    if (live && was >= BOT_END && y < BOT_END) s.passes++;
+    if (!live || s.crash || Math.abs(b.x - s.x) >= CAR_W * 0.92 || Math.abs(y) >= CAR_H * 0.94) continue;
+    // Бот попереду (вище на екрані): врізався я. Бот позаду чи збоку нижче: врізався він. Захищеного після аварії не розіб'є жоден
+    if (y > 0 && !s.safe) crash(s); else s.struck = b.n;
+  }
+}
+
+export function step(s, keys, track, pack) {
   if (over(s)) { if (s.multi) s.tick++; return s; }
   s.tick++;
   if (s.crash > 0) {
@@ -45,7 +56,7 @@ export function step(s, keys, track) {
     if (s.crash <= 0) {
       s.crash = 0;
       if (s.multi) { s.safe = CRASH_SAFE; s.idle = 0; }
-      s.bots = [rest(s), rest(s)];
+      else s.bots = [rest(s), rest(s)];
       const r = track.road(s.d), room = r.h - CAR_W / 2 - 1;
       s.x = Math.max(r.c - room, Math.min(r.c + room, s.x));
       if (s.fuel <= 0) s.empty = s.tick;
@@ -58,6 +69,7 @@ export function step(s, keys, track) {
     for (const b of s.bots) if (b.on) { b.y += 30 * TICK; if (b.y > BOT_TOP) Object.assign(b, rest(s)); }
     if (!gas) {
       s.v = 0; s.vx = 0;
+      if (pack) touch(s, pack, 0, live);
       if (s.multi && live && ++s.idle * TICK >= IDLE) { s.empty = s.tick; s.quit = 1; }
       return s;
     }
@@ -85,6 +97,8 @@ export function step(s, keys, track) {
   s.vx += (want - s.vx) * Math.min(1, 25 * TICK);
   s.d += dd; s.x += s.vx * TICK;
 
+  if (pack) touch(s, pack, dd, live);
+
   // Інші машини тримають швидкість відносно твоєї: на повному ходу ти їх обганяєш, на малому вони тебе
   s.bots.forEach((b, i) => {
     if (!b.on) {
@@ -101,7 +115,7 @@ export function step(s, keys, track) {
     b.x = Math.max(r.c - room, Math.min(r.c + room, b.x));
     if (b.y < BOT_END) { s.passes++; Object.assign(b, rest(s)); }
     else if (b.y > BOT_TOP + 1) Object.assign(b, rest(s));
-    else if (live && !s.crash && !s.safe && Math.abs(b.x - s.x) < CAR_W * 0.92 && Math.abs(b.y) < CAR_H * 0.94) crash(s);
+    else if (live && !s.crash && Math.abs(b.x - s.x) < CAR_W * 0.92 && Math.abs(b.y) < CAR_H * 0.94) crash(s);
   });
   if (s.crash) return s;
 

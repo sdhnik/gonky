@@ -1,7 +1,7 @@
 // Гра відкривається й без інтернету. З інтернетом завжди беремо свіжі файли, щоб у друзів була однакова версія.
-const CACHE = 'gonky-1';
+const CACHE = 'gonky-2';
 const FILES = ['./', 'css/game.css', 'fonts/vga.woff2', 'vendor/trystero.js', 'manifest.webmanifest', 'img/icon-192.png', 'img/icon-32.png',
-  ...['config', 'input', 'link', 'lobby', 'main', 'render', 'room', 'sim', 'sound', 'track'].map(f => `js/${f}.js`)];
+  ...['config', 'input', 'link', 'lobby', 'main', 'pack', 'render', 'room', 'sim', 'sound', 'track'].map(f => `js/${f}.js`)];
 addEventListener('install', e => { skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'no-cache' }))))); });
 addEventListener('activate', e => e.waitUntil((async () => { for (const k of await caches.keys()) if (k.startsWith('gonky-') && k !== CACHE) await caches.delete(k); await clients.claim(); })()));
 addEventListener('fetch', e => {

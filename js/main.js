@@ -320,6 +320,7 @@ function shared(dt) {
     if (e.k === 'end' && e.id === multi.me) { input.active = false; input.clear(); }
     if (e.k === 'end' && e.done && (!multi.end || watching)) notes.push({ ...SHOUT, off: 14, text: e.name.toUpperCase() + ' НА ФІНІШІ' });
     if (e.k === 'end' && e.done && e.id !== multi.me) sound.cue('rival');
+    if (e.k === 'pop') sound.cue('crash', 0.6);
     if (e.k === 'boom') sound.cue('crash', e.id === watching ? 1 : 0.35);
     if (e.k === 'lost' && (!multi.end || watching)) notes.push({ ...SHOUT, off: 14, text: e.name.toUpperCase() + ' ЗНИК' });
   }
@@ -335,7 +336,7 @@ function shared(dt) {
   // Захист після аварії: машина блимає
   const blink = car.safe > 0 && car.tick * TICK > 3.1 && (calm.matches || Math.floor(car.safe * 8) % 2 === 1);
   view.draw({ d: d - lift, x }, [
-    ...watching ? multi.theirs : botsAt(d, t), ...multi.others(),
+    ...multi.bots(Math.max(0, now - 1), d), ...multi.others(),
     ...watching ? [] : [{ d, x, color: multi.seat.color, vx: car.vx, ghost: blink, crash: car.crash > 0 ? 1 - car.crash / CRASH_TIME : 0 }]
   ], dt, track.cans.filter((_, i) => !((car.cans | car.took) >> i & 1)), notes.map(n => ({ ...n, x: n.x ?? track.road(d + n.off).c, d: d + n.off })));
   gauges();

@@ -1,13 +1,13 @@
 // Кімната й спільний заїзд. Не знає ні про екран, ні про те, чим саме передаються повідомлення:
 // link = { id, send(msg, to?), fast(buf, to), close() } і події link.on = { join, leave, msg, fast }.
-import { TICK, FUEL, LENGTH, CAR_W, CAR_H, CRASH_TIME, SEATS, COLORS, GEARS, delayOf } from './config.js';
-import { makeTrack } from './track.js';
-import { newRacer, step, over, crash, can, gearOf } from './sim.js';
+import { TICK, FUEL, LENGTH, CAR_W, CAR_H, CRASH_TIME, SEATS, COLORS } from './config.js';
+import { makeTrack, random } from './track.js';
+import { newRacer, step, over, crash, can } from './sim.js';
+import { Pack } from './pack.js';
 
-const PROTO = 2, LEAD = 3600;               // від команди «старт» до зеленого, мс
+const PROTO = 3, LEAD = 3600;               // від команди «старт» до зеленого, мс
 const NEAR = 4, FAR = 15, KEEP = 180;        // пакет раз на стільки тіків; скільки власних тіків пам'ятаємо
-const SIZE = 32, CRASH = 1, SAFE = 2;
-const PAINT = Object.keys(COLORS), copy = c => ({ ...c, bots: c.bots.map(b => ({ ...b })) });
+const SIZE = 22, CRASH = 1, SAFE = 2;
 
 /* ---------- заїзд ---------- */
 export class Race {
@@ -18,9 +18,10 @@ export class Race {
     seats.forEach((s, i) => {
       const c = newRacer(track, i, !walls);
       if (s.id === me) { this.car = c; this.seat = s; }
-      else this.rivals.set(s.id, { ...s, a: { tick: 0, d: c.d, x: c.x, v: 0, vx: 0, flags: SAFE, crashes: 0, fuel: FUEL, bots: [] }, path: [], ed: 0, ex: 0, boom: null, hit: -999, soft: false, end: null, heard: null });
+      else this.rivals.set(s.id, { ...s, a: { tick: 0, d: c.d, x: c.x, v: 0, vx: 0, flags: SAFE, crashes: 0, fuel: FUEL }, path: [], ed: 0, ex: 0, boom: null, hit: -999, soft: false, end: null, heard: null });
     });
-    this.prev = copy(this.car);
+    this.prev = { ...this.car };
+    this.pack = new Pack(track, random(track.seed * 31 + 7 * seats.findIndex(s => s.id === me) + tag), seats.findIndex(s => s.id === me));
   }
   get time() { return (this.now() - this.t0) / 1000 / TICK; }       // час заїзду в тіках, дробовий
 
@@ -28,9 +29,9 @@ export class Race {
   pump(keys) {
     const c = this.car, goal = Math.floor(this.time);
     while (c.tick < goal) {
-      this.prev = copy(c);
-      step(c, goal - c.tick > 20 ? 0 : keys, this.track);
-      if (this.prev.crash > 0 !== c.crash > 0) this.prev = copy(c);
+      this.prev = { ...c };
+      step(c, goal - c.tick > 20 ? 0 : keys, this.track, this.pack); this.herd();
+      if (this.prev.crash > 0 !== c.crash > 0) this.prev = { ...c };
       if (c.passes > this.prev.passes) this.events.push({ k: 'pass' });
       this.trail[c.tick % KEEP] = { tick: c.tick, d: c.d, x: c.x, off: c.crash > 0 || c.safe > 0 || !!c.done || !!c.empty };
       if (!this.end && (c.done || over(c))) this.finish();
@@ -38,6 +39,14 @@ export class Race {
     if (c.tick <= 0) return;
     for (const r of this.rivals.values()) { this.sweep(r); this.silence(r); }
     this.cans(); this.tell();
+  }
+  // Спільні боти: рухаю тих, що є, і випускаю нових, якщо веду групу
+  herd() {
+    const c = this.car, live = [...this.rivals.values()].filter(r => !r.end && !r.gone).map(r => ({ id: r.id, ...this.where(r, true), v: r.a.flags & CRASH ? 0 : r.a.v }));
+    if (c.struck !== null) { this.link.send({ k: 'pop', tag: this.tag, n: c.struck }); this.pop(c.struck); c.struck = null; }
+    this.pack.advance(c.tick, c, this.end ? live : [...live, c]);
+    const b = this.end ? null : this.pack.lead(c, this.me, live);
+    if (b) { this.pack.add(b, c); this.link.send({ k: 'bot', tag: this.tag, ...b }); }
   }
   finish() {
     const c = this.car;
@@ -57,7 +66,6 @@ export class Race {
         buf = new ArrayBuffer(SIZE); const v = new DataView(buf);
         v.setUint8(0, this.tag); v.setUint8(1, (c.crash > 0 ? CRASH : 0) | (c.safe > 0 ? SAFE : 0)); v.setUint16(2, c.tick);
         [c.d, c.x, c.v, c.vx].forEach((n, i) => v.setFloat32(4 + i * 4, n)); v.setUint8(20, c.crashes); v.setUint8(21, Math.ceil(Math.max(0, c.fuel) / FUEL * 255));
-        c.bots.forEach((b, i) => { if (b.on) { v.setUint8(22 + i * 5, 1 + PAINT.indexOf(b.color)); v.setInt16(23 + i * 5, b.y * 100); v.setInt16(25 + i * 5, b.x * 100); } });      // для глядачів
       }
       this.sent.set(r.id, c.tick); this.link.fast(buf, r.id);
     }
@@ -66,7 +74,7 @@ export class Race {
   heard(id, buf) {
     const r = this.rivals.get(id), v = new DataView(buf);
     if (!r || buf.byteLength !== SIZE || v.getUint8(0) !== this.tag) return;
-    const f = i => v.getFloat32(4 + i * 4), p = { tick: v.getUint16(2), flags: v.getUint8(1), d: f(0), x: f(1), v: f(2), vx: f(3), crashes: v.getUint8(20), fuel: v.getUint8(21) / 255 * FUEL, bots: [22, 27].flatMap(o => PAINT[v.getUint8(o) - 1] ? [{ color: PAINT[v.getUint8(o) - 1], y: v.getInt16(o + 1) / 100, x: v.getInt16(o + 3) / 100 }] : []) };
+    const f = i => v.getFloat32(4 + i * 4), p = { tick: v.getUint16(2), flags: v.getUint8(1), d: f(0), x: f(1), v: f(2), vx: f(3), crashes: v.getUint8(20), fuel: v.getUint8(21) / 255 * FUEL };
     if (p.tick <= r.a.tick || ![p.d, p.x, p.v, p.vx].every(Number.isFinite)) return;     // запізнілий або зіпсований пакет
     const was = this.where(r);
     if (p.flags & CRASH && !(r.a.flags & CRASH) && !r.boom) { r.boom = { at: this.now(), d: p.d, x: p.x }; if (Math.abs(p.d - this.seen.d) < 32) this.events.push({ k: 'boom', id }); }
@@ -105,12 +113,9 @@ export class Race {
     this.eye = id ? this.rivals.get(id) : null;
   }
   get seen() { const r = this.eye; return r ? { d: this.where(r).d, v: r.a.flags & CRASH ? 0 : r.a.v } : this.car; }
-  // Боти того, за ким стежимо
-  get theirs() {
-    const r = this.eye; if (!r || r.end || r.boom) return [];
-    const d = this.where(r).d, age = Math.max(0, Math.min(0.6, (this.time - r.a.tick) * TICK)), slide = GEARS[gearOf(delayOf(r.a.v))].bot * r.a.v * age;
-    return r.a.bots.map(b => ({ d: d + b.y + slide, x: b.x, color: b.color }));
-  }
+  pop(n) { const w = this.pack.pop(n, this.car.tick); if (w && Math.abs(w.d - this.seen.d) < 32) this.events.push({ k: 'pop' }); }
+  // Боти на екрані; глядач бачить усіх
+  bots(tick, d) { return [...this.pack.near(tick, d - 25, d + 45, !!this.eye), ...this.pack.wrecks(tick)]; }
 
   /* Зіткнення. Порівнюємо не картинку, а справжні шляхи обох машин у той самий тік:
      свій пам'ятаю, суперників надіслав він сам. Тому обидва комп'ютери доходять одного висновку. */
@@ -135,7 +140,7 @@ export class Race {
     if (Math.abs(tick - r.hit) < 90) return;                            // те саме зіткнення, помічене обома
     const w = this.where(r), c = this.car;
     r.hit = tick; r.boom = { at: this.now(), d: w.d, x: w.x }; r.path = []; r.soft = false;
-    if (!c.crash && !c.safe && !c.done && !c.empty) { crash(c, true); this.prev = copy(c); this.events.push({ k: 'hit', id: r.id, name: r.name }); }
+    if (!c.crash && !c.safe && !c.done && !c.empty) { crash(c, true); this.prev = { ...c }; this.events.push({ k: 'hit', id: r.id, name: r.name }); }
   }
 
   /* Каністра дістається першому; розсуджує один комп'ютер: перший у списку, хто на зв'язку */
@@ -158,6 +163,8 @@ export class Race {
     const r = this.rivals.get(id); if (!r || m.tag !== this.tag) return;
     if (m.k === 'hit' && this.hits && Number.isFinite(m.tick) && !this.end) this.clash(r, m.tick);
     if (m.k === 'eye') r.eye = !!m.on;
+    if (m.k === 'bot' && [m.t, m.d, m.q].every(Number.isFinite)) this.pack.add({ n: String(m.n), t: m.t, d: m.d, s: m.s ? 1 : 0, q: Math.max(2, Math.min(9, m.q)), c: m.c ? 1 : 0 }, this.car);
+    if (m.k === 'pop') this.pop(String(m.n));
     if (m.k === 'can' && this.track.cans[m.i]) { if (this.canBy[m.i]) this.link.send({ k: 'took', tag: this.tag, i: m.i, id: this.canBy[m.i] }, id); else if (this.judge === this.me) this.award(m.i, id); }
     if (m.k === 'took' && this.track.cans[m.i]) this.take(m.i, m.id);
     if (m.k === 'end' && !(r.end && !r.end.lost)) { r.end = { done: +m.done || 0, d: +m.d || 0, crashes: +m.crashes || 0, quit: +m.quit || 0 }; this.events.push({ k: 'end', id, name: r.name, done: r.end.done }); }
@@ -169,7 +176,7 @@ export class Race {
   table() {
     const mine = { ...this.seat, me: true, end: this.end, d: Math.min(this.car.d, LENGTH), crashes: this.car.crashes };
     const all = [mine, ...[...this.rivals.values()].map(r => ({ id: r.id, name: r.name, color: r.color, end: r.end, d: Math.min(LENGTH, r.end ? r.end.d : this.where(r, true).d), crashes: r.end ? r.end.crashes : r.a.crashes }))];
-    return all.sort((a, b) => (a.end?.done || 1e9) - (b.end?.done || 1e9) || b.d - a.d);
+    return all.sort((a, b) => (a.end?.done || 1e9) - (b.end?.done || 1e9) || b.d - a.d || (a.id < b.id ? -1 : 1));
   }
   get place() { return this.table().findIndex(r => r.me) + 1; }
   get settled() { return !!this.end && [...this.rivals.values()].every(r => r.end); }

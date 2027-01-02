@@ -2,8 +2,8 @@
 import assert from 'node:assert';
 import { Room } from '../js/room.js';
 import { makeTrack } from '../js/track.js';
-import { newCar, newRacer, step, GAS, LEFT, RIGHT, BRAKE, over } from '../js/sim.js';
-import { LENGTH, TICK, FUEL, CAR_W } from '../js/config.js';
+import { newRacer, step, GAS, LEFT, RIGHT, BRAKE, over } from '../js/sim.js';
+import { LENGTH, TICK, FUEL, CAR_W, BOT_V } from '../js/config.js';
 import { safe, think, TOP } from './driver.mjs';
 import { random } from '../js/track.js';
 
@@ -42,7 +42,7 @@ function drive(p) {
   if (!maps.has(race.track)) maps.set(race.track, safe(race.track, TOP * 0.9));
   if (c.tick % 4 && p.held !== undefined && c.tick - p.at < 6) return p.held;
   const { lo, hi } = maps.get(race.track), near = p.bold ? [] : race.others().filter(o => !o.ghost && !o.crash && Math.abs(o.d - c.d) < 40).map(o => ({ ...o, v: [...race.rivals.values()].find(r => r.name === o.name).a.v }));
-  p.at = c.tick; return p.held = think(c, race.track, lo, hi, near);
+  p.at = c.tick; return p.held = think(c, race.track, lo, hi, near, race.pack);
 }
 
 { // Кімната: кольори різні, годинники зведено, господар передається
@@ -65,7 +65,7 @@ function drive(p) {
     let both = 0, n = 0, wait = 0;
     for (let seed = 1; seed <= 12; seed++) {
       const w = world({ ...net, seed }), [a, b, c] = ['А', 'Б', 'В'].map((x, i) => w.add(x, !i)); w.run(4000); a.room.go(seed); w.run(3000);
-      for (const p of [a, b, c]) p.race.car.bots.forEach(q => { q.wait = 1e9; });
+      for (const p of [a, b, c]) p.race.pack.wait = [1e9, 1e9];
       // А і Б з'їжджаються, коли мине захист; В їде собі позаду
       const meet = p => { const q = p === a ? b : a, k = p.race.car, o = q.race?.car; return k.tick < 260 ? (p === a || k.d < o.d + 1 ? GAS : 0) | (k.x < p.race.track.road(k.d).c + (p === a ? -3.5 : 3.5) ? RIGHT : LEFT) : GAS | (o.x > k.x ? RIGHT : LEFT); };
       a.keys = b.keys = meet; c.keys = p => p.race.car.tick < 120 ? 0 : GAS;
@@ -103,16 +103,42 @@ for (const [hits, size, bold, track] of [[true, 4, false, 'classic'], [true, 6, 
   console.log(`глядач: пакетів за секунду ${before.rate.toFixed(0)} → ${on.rate.toFixed(0)} → ${off.rate.toFixed(0)}, похибка місця ${on.avg.toFixed(2)} ряду, найбільша ${on.max.toFixed(1)}`); assert(on.rate > 11 && off.rate < 6 && on.avg < 1.5);
   a.race.watch(b.id); w.kill(b); w.run(3000); assert(a.race.eye.end.lost && a.race.running.length === 1); a.race.watch(c.id); c.race.car.d = LENGTH - 50; w.run(4000); assert(a.race.settled && !a.race.running.length);
 }
-{ // Боти такі самі, як наодинці: з тим самим зерном і кнопками обидва заїзди збігаються до першої аварії; глядач бачить ботів того, за ким стежить
-  const t = makeTrack('classic', 1), solo = newCar(t), many = newRacer(t, 0); many.d = solo.d; many.x = solo.x; const m = safe(t, TOP * 0.9); let n = 0, met = 0;
-  while (!solo.crash && !solo.done && n < 20000) { if (n % 4 === 0) world.k = think(solo, t, m.lo, m.hi); step(solo, world.k, t); step(many, world.k, t); n++; assert.deepEqual(many.bots, solo.bots, 'боти розійшлися на ' + n); met = solo.passes; }
-  console.log(`боти як наодинці: ${n} тіків і ${met} обгонів збігаються`); assert(met > 5);
-  const w = world(), a = w.add('А', true), b = w.add('Б', false); w.run(4000); a.room.go(4); w.run(9000); a.race.car.d = LENGTH - 40; w.run(3000); a.race.watch(b.id); w.run(1000); let seen = 0; const miss = [];
-  w.run(15000, () => { const r = a.race.eye, on = b.race.car.bots.filter(q => q.on); if (b.race.car.crash || r.boom || !on.length) return; const th = a.race.theirs; seen += th.length > 0; for (const q of on) { const e = Math.min(...th.map(o => Math.abs(o.d - a.race.where(r).d - q.y))); miss.push(e); } });
-  console.log(`глядач бачить ботів: ${seen} тіків, похибка місця: зазвичай ${miss.sort((p, q) => p - q)[miss.length >> 1].toFixed(2)}, у 90% випадків до ${miss[Math.floor(miss.length * 0.9)].toFixed(2)} ряду`); assert(seen > 200 && miss[miss.length >> 1] < 0.5);
+{ // Спільні боти: у всіх ті самі, на тих самих місцях; ніхто не бачить бота, що виринає поруч або наздоганяє ззаду
+  const w = world({ lag: 80, jitter: 60, loss: 0.08, seed: 3 }), ps = ['А', 'Б', 'В'].map((x, i) => w.add(x, !i)); w.run(4000); ps[0].room.go(11);
+  let step3 = 0, same = 0, odd = 0, off = 0, side = 0, bad = 0, count = 0, ticks = 0; const met = ps.map(() => new Map());
+  w.run(150000, () => {
+    if (!ps.every(p => p.race)) return;
+    if (++step3 % 500 === 0) { const c = ps[0].race.car; [1, 2].forEach(i => { const q = ps[i].race.car; if (!q.crash && !c.crash) Object.assign(q, { d: c.d - i * 5, v: c.v, delay: c.delay, x: c.x }); }); }      // тримаємо трійку разом
+    const views = ps.map(p => p.race.pack.near(p.race.car.tick, p.race.car.d - 8, p.race.car.d + 30));
+    ps.forEach((p, i) => { const c = p.race.car; if (c.v > 90) { ticks++; count += views[i].length; }
+      for (const b of views[i]) { const y = b.d - c.d, o = met[i].get(b.n); if (o === undefined && y < 22 && y > -7 && step3 % 500 > 12) bad++; met[i].set(b.n, Math.min(y, o ?? 99)); } });
+    for (const [i, j] of [[0, 1], [1, 2], [0, 2]]) {
+      const a = ps[i].race, b = ps[j].race; if (Math.abs(a.car.d - b.car.d) > 15 || a.car.v < 85 || b.car.v < 85) continue; const T = a.car.tick;
+      const lo = Math.max(a.car.d, b.car.d) - 5, hi = Math.min(a.car.d, b.car.d) + 24;
+      for (const q of a.pack.near(T, lo, hi)) { const z = b.pack.near(T, lo - 3, hi + 3).find(z => Math.abs(z.d - q.d) < 0.5 && z.color === q.color); if (z) { same++; side = Math.max(side, Math.abs(z.x - q.x)); } else odd++; }
+    }
+  });
+  console.log(`спільні боти: поруч однакових ${same}, різних ${odd}, найбільша різниця вбік ${side.toFixed(2)}; на повному ходу на екрані в середньому ${(count / ticks).toFixed(2)}; появ посеред екрана ${bad}; аварій ${ps.map(p => p.race.car.crashes)}`);
+  assert(same > 200 && odd < same * 0.05 && !bad);
+  // Стою на дорозі бота: вибухає бот, в обох на екрані; наздогнав бота сам: вибухаю я
+  const v = world({ lag: 80, jitter: 40 }), a = v.add('А', true), b = v.add('Б'); v.run(4000); a.room.go(2); a.keys = b.keys = () => 0; v.run(7000);
+  const put = (d, x) => { for (const p of [a, b]) { const t = p.race.car.tick; p.race.pack.list = []; p.race.pack.add({ n: '9.1', t, d, s: 0, q: 4, c: 0 }, { tick: t, d: -999 }); p.race.pack.list[0].x = x; } };
+  put(a.race.car.d - 45, a.race.car.x); v.run(2500); const [e, f] = [a, b].map(p => p.log.filter(q => q.k === 'pop').length);
+  assert(e === 1 && f === 1 && !a.race.car.crashes && !b.race.car.crashes, `бот мав вибухнути: ${e} ${f}`);
+  Object.assign(a.race.car, { d: 900, v: 99, delay: 512, move: 1, x: a.race.track.road(900).c }); a.race.pack.wait = [1e9, 1e9]; a.keys = () => GAS; put(925, a.race.car.x); v.run(1500); assert(a.race.car.crashes >= 1 && a.log.filter(q => q.k === 'pop').length === 1, 'гонщик мав вибухнути');
+  // Дотик збоку: бот трохи нижче, вибухає він; трохи вище, вибухає водій
+  for (const [y, who] of [[-1.5, 'бот'], [1.5, 'водій']]) {
+    a.keys = () => 0; v.run(9000); const c = a.race.car, k = c.crashes, n = a.log.filter(q => q.k === 'pop').length; Object.assign(c, { d: 2000, v: 75, delay: 1400, move: 1, crash: 0, safe: 0, x: a.race.track.road(2000).c - 3 });
+    a.keys = () => GAS | RIGHT; put(2000 + y, c.x + 5); v.run(500); const res = c.crashes > k ? 'водій' : a.log.filter(q => q.k === 'pop').length > n ? 'бот' : 'ніхто'; assert(res === who, `збоку ${y}: вибух ${res}`);
+  }
+  // Гонщик гальмує, а бот їде з тією самою швидкістю
+  const bot = a.race.pack.list[0] ?? b.race.pack.list[0]; if (bot) { const t = a.race.car.tick; assert(Math.abs(a.race.pack.place(bot, t + 60) - a.race.pack.place(bot, t) - BOT_V) < 1e-6); }
+  console.log('хто врізався, той і вибухає: гаразд');
+  // Сам на трасі: складність така сама, як наодинці
+  for (const track of ['classic', 'forest', 'river']) { const v = world({ seed: 2 }), a = v.add('А', true, { track }), b = v.add('Б'); b.keys = () => 0; v.run(4000); a.room.go(1); v.run(330000, () => !a.race?.end); console.log(`сам із спільними ботами, ${track}: ${(a.race.car.tick * TICK).toFixed(0)} с, аварій ${a.race.car.crashes}, обгонів ${a.race.car.passes}`); assert(a.race.car.passes > 100); }
 }
 { // Бордюри вимкнено: жодної аварії об край, але тертися невигідно
-  const run = (soft, keys) => { const t = makeTrack('classic', 1), c = newRacer(t, 0, soft); c.bots.forEach(q => { q.wait = 1e9; }); let n = 0; while (!over(c) && n < 60000) { step(c, keys(c, t), t); n++; } return c; };
+  const run = (soft, keys) => { const t = makeTrack('classic', 1), c = newRacer(t, 0, soft); let n = 0; while (!over(c) && n < 60000) { step(c, keys(c, t), t); n++; } return c; };
   const mid = (c, t) => GAS | (t.road(c.d + 10).c > c.x + 0.5 ? RIGHT : t.road(c.d + 10).c < c.x - 0.5 ? LEFT : 0);
   const hard = run(false, () => GAS | RIGHT), rub = run(true, () => GAS | RIGHT), clean = run(true, mid);
   console.log(`бордюри: з ними ${hard.crashes} аварій; без них весь заїзд уздовж краю ${(rub.done * TICK).toFixed(0)} с, посередині ${(clean.done * TICK).toFixed(0)} с`); assert(hard.crashes > 5 && !rub.crashes && rub.done > clean.done * 1.05 && rub.done < clean.done * 1.15);

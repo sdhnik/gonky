@@ -13,12 +13,12 @@ export function safe(t, slope) {
 export const TOP = STEER_TOP * SX / SY;
 export const clone = s => ({ ...s, bots: s.bots.map(b => ({ ...b })) });
 // Водій із ботами продумує наперед на пів секунди: куди кермувати й чи відпустити газ
-export function think(s, t, lo, hi, others = []) {
+export function think(s, t, lo, hi, others = [], pack) {
   let best = -1e9, pick = GAS;
   for (const g of [GAS, 0]) for (const a of [0, LEFT, RIGHT]) for (const b of [0, LEFT, RIGHT]) {
     const c = clone(s); let n = 0, near = 0;
     for (; n < 36 && !c.crash; n++) {
-      step(c, n < 12 ? g | a : GAS | b, t);
+      step(c, n < 12 ? g | a : GAS | b, t, pack);
       for (const o of others) if (Math.abs(o.d + o.v * n / 60 - c.d) < 5 && Math.abs(o.x - c.x) < 5.2) near++;
     }
     const i = Math.max(0, Math.min(LENGTH + 40, Math.ceil(c.d))), out = Math.max(0, lo[i] + 1 - c.x, c.x - hi[i] + 1);
